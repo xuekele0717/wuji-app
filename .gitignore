@@ -23,3 +23,4 @@ apk/res.zip
 apk/*-unsigned.apk
 apk/*-aligned.apk
 apk/AndroidManifest.gen.xml
+.tmp/
