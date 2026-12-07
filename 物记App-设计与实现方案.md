@@ -888,3 +888,62 @@ onPaletteChange = {
 `private set` 是关键：以后再想「只改内存」，编译器直接报错，从设计上堵住这个坑。
 
 **真机验证**（PEEM00）：选深色 → `am force-stop` 杀进程 → 重启，仍是深色；选「最近购入」排序 → 杀进程重启，仍是该排序；选「家电」筛选 → 杀进程重启，筛选保留。设置页色卡高亮与勾选正确，版本号显示 v3.3。
+
+#### 6.11 检查更新与发版（2026-12-07，v3.4 / v3.5）
+
+**背景**：此前 App 没有更新机制。`apk/` 目录那套 `version.json + serve.py` 是旧 WebView 版留下的，需要电脑开机、手机同 Wi-Fi，且原生 Compose 版从未接上。
+
+**方案**：走 **GitHub Releases**，不依赖自建服务器，任何网络下都能升级。
+
+| 环节 | 实现 |
+|---|---|
+| 版本源 | `api.github.com/repos/xuekele0717/wuji-app/releases/latest` |
+| 版本比对 | 解析 asset 名 `wuji-3.4-b7.apk` 里的 `b7` 得 versionCode，与 `PackageManager` 里的当前值比较 |
+| 下载 | `DownloadManager` 存到 `getExternalFilesDir(DIRECTORY_DOWNLOADS)` |
+| 安装 | `FileProvider`（authority `${applicationId}.fileprovider`）+ `ACTION_VIEW` 调起系统安装器 |
+| 入口 | 设置 → 关于 → 检查更新（显示「当前 vX.Y」/「已是最新版本」/「发现新版本」/错误原因） |
+
+**签名统一**：新增 `compose/keystore/wuji-release.jks`（`CN=Wuji`，RSA 2048，10000 天），`debug` 与 `release` 共用同一签名，保证 debug 包能被后续 release 包覆盖升级。**密钥已加入 `.gitignore`，不入库。**
+
+**版本号统一**：`compose/version.txt` 两行（versionCode / versionName），`build.gradle.kts` 在配置阶段读取；不再手改两处。
+
+**一键发版**：`发版.sh "更新说明"` → 版本号自增 → 编译 release → 复制为 `wuji-x.y-bN.apk` → `gh release create` 上传 → 提交版本号并推送。
+
+**真机端到端验证**（PEEM00）：
+1. 装 v3.4 (b7)，设置页点「检查更新」→「已是最新版本 v3.4」✅
+2. 发 v3.5 (b8) 后点「检查更新」→ 弹窗「发现新版本 v3.5 / 安装包约 12.2 MB」✅
+3. 点「下载并安装」→ 系统安装器显示「当前版本 3.4 (7) → 升级版本 3.5 (8)」→ 完成后 `dumpsys` 确认 versionCode=8 / 3.5 ✅
+
+**踩坑**：OPPO/ColorOS 的 `OplusPackageInstallInterceptManager` 会把 `adb install` 挂住（日志停在 `installStage send adb install`，无任何报错，且屏幕解锁也没用）；连续几次失败还会残留安装会话互相阻塞。可靠解法是 `pm install-abandon <id>` 清掉残留会话，再把 APK 推到 `/sdcard/Download/` 用 `am start -d file://...` 走系统安装器 UI。
+
+#### 6.12 数据导入导出 / 桌面图标跟随主题 / 更新红点（2026-12-07，v3.6 → v3.7）
+
+**数据备份改为文件**
+原先「导出为 JSON」是 `LocalClipboardManager.setText()` 复制到剪贴板，在部分国产 ROM 上剪贴板写入受限，且没有可靠的可视反馈 —— 表现为「点了没反应」。v3.7 改为标准文件选择器：
+
+| 功能 | 实现 | 状态 |
+|---|---|---|
+| 导出 | `ActivityResultContracts.CreateDocument("application/json")` → 用户选保存位置 → `contentResolver.openOutputStream(uri)` 写 UTF-8 JSON | 替换剪贴板方案 |
+| 导入 | `ActivityResultContracts.OpenDocument()` → 读文件 → `ItemStore.parseJson()` → 弹窗选「合并 / 替换全部」 | **新增** |
+| 合并 | 按 `id` 去重，已存在则跳过，`id` 为空自动补 | 默认选项 |
+| 替换 | 二次确认后 `ItemStore.replaceAll()` 清空再写入 | 危险操作，红色按钮 |
+
+`ItemStore.parseJson()` 校验：必须以 `[` 开头、每条必须有 `name`、空数组报错；失败时把具体原因显示在设置页。
+**注意**：备份只含文字记录与图片路径，照片/发票图片本身存在 `filesDir/images`，不随 JSON 走 —— 跨设备恢复后图片会缺失。
+
+**「载入示例数据」已删除**（`ItemStore.seedDemo()` 一并移除）。
+
+**桌面图标跟随主题**
+Android 无法在运行时改 `android:icon`，故用 `activity-alias` 方案：
+
+- `AndroidManifest.xml` 注册 4 个别名指向同一个 `MainActivity`：`MainWarm`(`ic_launcher`) / `MainWhite`(`ic_launcher_white`) / `MainBlue`(`ic_launcher_blue`) / `MainDark`(`ic_launcher_dark`)，只有 `MainWarm` 默认 `enabled="true"`。
+- `data/LauncherIcon.kt`：`sync(ctx, key)` 遍历 4 个 `ComponentName`，目标置 `COMPONENT_ENABLED_STATE_ENABLED`、其余 `DISABLED`，flags 用 `DONT_KILL_APP`（切图标不杀进程）。
+- 触发点：`MainActivity.onCreate` 兜底同步一次（升级安装会重置别名状态）+ `onPaletteChange` 切主题时同步。
+- 图标由原图同形重绘，四套配色：暖陶 `#F0B48F→#8C4A34`、白色 `#FAFCFE→#D5DEE6`（图形转深灰蓝）、淡蓝 `#A9CBEA→#5E96C8`、深色 `#4C3326→#100C09`。
+- **已知代价**：切换主题瞬间组件被禁用/启用，ColorOS、MIUI 等桌面可能把图标当作「已卸载」短暂移除，需要回桌面刷新或从应用列表重新拖一次。切换后设置页会提示「桌面图标同步更新」。
+
+**更新红点**
+- `data/UpdateCenter.kt`：`available: Updater.Result.Available?` 作为全局状态；`silentCheck()` 冷启动时静默查一次，6 小时内不重复查（时间戳存 `wuji_update` 偏好）。
+- `LiquidDock` 新增 `badgeIndex: Int = -1`，在指定 item 的图标右上角画 7.5dp 朱砂红点（`#E14B36`）+ 1.2dp 白描边，位置 `offset(x=4.dp, y=-3.dp)`，不参与缩放动画。
+- 红点语义 = **有新版本且尚未安装**；装完新版本后 `check()` 返回 `UpToDate`，红点自动消失。
+- 设置页「检查更新」那一行同样显示红点，副标题直接写「发现新版本 vX.Y」。

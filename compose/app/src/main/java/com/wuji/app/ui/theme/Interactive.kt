@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -74,6 +75,8 @@ fun LiquidDock(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** 在哪个 item 上显示红点（-1 表示不显示） */
+    badgeIndex: Int = -1,
 ) {
     val p = LocalPalette.current
     val dockShape = RoundedCornerShape(30.dp)
@@ -170,11 +173,24 @@ fun LiquidDock(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            icon, null,
-                            Modifier.size(21.dp).graphicsLayer(scaleX = scale, scaleY = scale),
-                            tint = if (on) p.ink else p.inkSub.copy(alpha = 0.85f),
-                        )
+                        Box {
+                            Icon(
+                                icon, null,
+                                Modifier.size(21.dp).graphicsLayer(scaleX = scale, scaleY = scale),
+                                tint = if (on) p.ink else p.inkSub.copy(alpha = 0.85f),
+                            )
+                            if (index == badgeIndex) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 4.dp, y = (-3).dp)
+                                        .size(7.5.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFE14B36))
+                                        .border(1.2.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(3.dp))
                         Text(
                             label,

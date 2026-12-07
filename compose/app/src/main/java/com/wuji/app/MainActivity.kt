@@ -47,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.wuji.app.data.ItemStore
+import com.wuji.app.data.LauncherIcon
+import com.wuji.app.data.UpdateCenter
 import com.wuji.app.ui.screens.CommandPalette
 import com.wuji.app.ui.screens.DetailScreen
 import com.wuji.app.ui.screens.EditScreen
@@ -67,6 +69,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         ItemStore.init(applicationContext)
         Prefs.init(applicationContext)
+        // 升级安装会把 activity-alias 状态重置，冷启动时兜底同步一次桌面图标
+        LauncherIcon.sync(applicationContext, Prefs.paletteKey)
+        // 静默查一次新版本，有新版本给「设置」点红点
+        UpdateCenter.silentCheck(applicationContext)
         setContent {
             var paletteKey by remember { mutableStateOf(Prefs.paletteKey) }
             val palette = paletteOf(paletteKey)
@@ -76,6 +82,7 @@ class MainActivity : ComponentActivity() {
                     onPaletteChange = {
                         paletteKey = it
                         Prefs.savePalette(it)
+                        LauncherIcon.sync(applicationContext, it)
                     },
                 )
             }
@@ -172,7 +179,11 @@ private fun WujiApp(paletteKey: String, onPaletteChange: (String) -> Unit) {
                                     )
                                 }
                             }
-                            DockBar(selected = tab, onSelect = { tab = it })
+                            DockBar(
+                                selected = tab,
+                                onSelect = { tab = it },
+                                badge = UpdateCenter.available != null,
+                            )
                         }
                     }
                 }
@@ -197,7 +208,7 @@ private fun WujiApp(paletteKey: String, onPaletteChange: (String) -> Unit) {
 }
 
 @Composable
-private fun DockBar(selected: Int, onSelect: (Int) -> Unit) {
+private fun DockBar(selected: Int, onSelect: (Int) -> Unit, badge: Boolean = false) {
     val tabs = listOf(
         "概览" to Icons.Outlined.Dashboard,
         "物品" to Icons.Outlined.Inventory2,
@@ -210,7 +221,7 @@ private fun DockBar(selected: Int, onSelect: (Int) -> Unit) {
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        LiquidDock(items = tabs, selected = selected, onSelect = onSelect)
+        LiquidDock(items = tabs, selected = selected, onSelect = onSelect, badgeIndex = if (badge) 3 else -1)
     }
 }
 

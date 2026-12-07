@@ -18,12 +18,61 @@
             android:name="com.wuji.app.MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.Wuji">
+            android:theme="@style/Theme.Wuji" />
+
+        <!-- 桌面图标跟随主题：4 个别名指向同一个 Activity，只启用当前主题那一个。
+             切换时由 data/LauncherIcon.kt 调 setComponentEnabledSetting 完成。 -->
+        <activity-alias
+            android:name="com.wuji.app.MainWarm"
+            android:targetActivity="com.wuji.app.MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="物记">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.wuji.app.MainWhite"
+            android:targetActivity="com.wuji.app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_white"
+            android:label="物记">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.wuji.app.MainBlue"
+            android:targetActivity="com.wuji.app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_blue"
+            android:label="物记">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.wuji.app.MainDark"
+            android:targetActivity="com.wuji.app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dark"
+            android:label="物记">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Android 7+ 不允许 file:// 直接交给安装器，用 FileProvider 授权读取 -->
         <provider

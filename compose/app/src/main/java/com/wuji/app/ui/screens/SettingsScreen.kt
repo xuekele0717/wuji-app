@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PlaylistAdd
@@ -38,9 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wuji.app.data.ItemStore
@@ -61,11 +62,47 @@ fun SettingsScreen(
     onOpenItem: (String) -> Unit,
 ) {
     val p = LocalPalette.current
-    val clip = LocalClipboardManager.current
     val ctx = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
     var tip by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
+    var pendingImport by remember { mutableStateOf<List<com.wuji.app.data.Item>?>(null) }
+    var confirmReplace by remember { mutableStateOf(false) }
+
+    // 导出：SAF 选保存位置，写 UTF-8 JSON
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                ctx.contentResolver.openOutputStream(uri)?.use {
+                    it.write(ItemStore.exportJson().toByteArray(Charsets.UTF_8))
+                } ?: error("无法写入所选位置")
+            }.onSuccess {
+                tip = "已导出 ${ItemStore.items.size} 件物品"
+            }.onFailure {
+                tip = "导出失败：${it.message ?: "未知原因"}"
+            }
+        }
+    }
+
+    // 导入：SAF 选文件，解析后弹窗让用户选合并/替换
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = ctx.contentResolver.openInputStream(uri)?.use {
+                    it.readBytes().toString(Charsets.UTF_8)
+                } ?: error("无法读取所选文件")
+                ItemStore.parseJson(text)
+            }.onSuccess {
+                pendingImport = it
+            }.onFailure {
+                tip = "导入失败：${it.message ?: "文件格式不正确"}"
+            }
+        }
+    }
     var updateState by remember { mutableStateOf<Updater.Result?>(null) }
 
     Column(Modifier.fillMaxSize()) {
@@ -87,7 +124,12 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(18.dp))
-                                    .clickable { onPaletteChange(pal.key) }
+                                    .clickable {
+                                        if (pal.key != paletteKey) {
+                                            onPaletteChange(pal.key)
+                                            tip = "已换成「${pal.label}」· 桌面图标同步更新"
+                                        }
+                                    }
                                     .padding(vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -136,23 +178,23 @@ fun SettingsScreen(
             item {
                 GlassCard(modifier = Modifier.padding(horizontal = 12.dp), contentPadding = 0) {
                     GlassRow(
-                        "载入示例数据",
-                        subtitle = "插入 7 件演示物品，方便看效果",
-                        icon = Icons.Outlined.PlaylistAdd,
-                        showDivider = true,
-                        onClick = {
-                            ItemStore.seedDemo()
-                            tip = "已载入 ${ItemStore.items.size} 件示例"
-                        },
-                    )
-                    GlassRow(
                         "导出为 JSON",
-                        subtitle = "复制全部物品到剪贴板",
+                        subtitle = "选择保存位置，导出全部 ${ItemStore.items.size} 件物品",
                         icon = Icons.Outlined.FileDownload,
                         showDivider = true,
                         onClick = {
-                            clip.setText(AnnotatedString(ItemStore.exportJson()))
-                            tip = "已复制 ${ItemStore.items.size} 件物品的 JSON"
+                            val d = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.getDefault())
+                                .format(java.util.Date())
+                            exportLauncher.launch("物记备份-$d.json")
+                        },
+                    )
+                    GlassRow(
+                        "从 JSON 导入",
+                        subtitle = "选择备份文件，恢复物品记录",
+                        icon = Icons.Outlined.FileUpload,
+                        showDivider = true,
+                        onClick = {
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                         },
                     )
                     GlassRow(
@@ -168,10 +210,11 @@ fun SettingsScreen(
             item {
                 GlassCard(modifier = Modifier.padding(horizontal = 12.dp), contentPadding = 0) {
                     val curVer = Updater.currentVersionName(ctx)
+                    val silent = com.wuji.app.data.UpdateCenter.available
                     GlassRow(
                         "检查更新",
                         subtitle = when (val r = updateState) {
-                            null -> "当前 v$curVer"
+                            null -> silent?.let { "发现新版本 v${it.latestName}" } ?: "当前 v$curVer"
                             is Updater.Result.Failed -> r.message
                             is Updater.Result.UpToDate -> "已是最新版本 v$curVer"
                             is Updater.Result.Available -> "发现新版本 v${r.latestName}"
@@ -179,12 +222,24 @@ fun SettingsScreen(
                         icon = Icons.Outlined.Refresh,
                         value = if (checking) "检查中…" else "",
                         showDivider = true,
+                        trailing = if (silent != null || updateState is Updater.Result.Available) {
+                            {
+                                Box(
+                                    Modifier
+                                        .padding(start = 6.dp)
+                                        .size(7.5.dp)
+                                        .clip(CircleShape)
+                                        .background(androidx.compose.ui.graphics.Color(0xFFE14B36))
+                                )
+                            }
+                        } else null,
                         onClick = {
                             if (checking) return@GlassRow
                             checking = true
                             Updater.check(ctx) { r ->
                                 checking = false
                                 updateState = r
+                                com.wuji.app.data.UpdateCenter.update(r)
                             }
                         },
                     )
@@ -255,6 +310,66 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { updateState = null }) {
                     Text("稍后", color = p.onCardSub)
+                }
+            },
+        )
+    }
+
+    // 导入确认：先选合并还是替换
+    val imp = pendingImport
+    if (imp != null && !confirmReplace) {
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            containerColor = p.panel,
+            titleContentColor = p.onCard,
+            textContentColor = p.onCardSub,
+            title = { Text("导入 ${imp.size} 件物品") },
+            text = {
+                Text(
+                    "合并：保留现有 ${ItemStore.items.size} 件，只添加不重复的。\n" +
+                        "替换全部：清空现有记录，只保留文件里的内容。\n\n" +
+                        "注意：备份文件只含文字记录，照片与发票图片不在其中。"
+                )
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        val n = ItemStore.merge(imp)
+                        pendingImport = null
+                        tip = if (n == 0) "没有新增，全部已存在" else "已合并 $n 件物品"
+                    }) { Text("合并", color = p.accentInk) }
+                    TextButton(onClick = {
+                        confirmReplace = true
+                    }) { Text("替换全部", color = p.errorColor) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) {
+                    Text("取消", color = p.onCardSub)
+                }
+            },
+        )
+    }
+
+    if (confirmReplace) {
+        AlertDialog(
+            onDismissRequest = { confirmReplace = false },
+            containerColor = p.panel,
+            titleContentColor = p.onCard,
+            textContentColor = p.onCardSub,
+            title = { Text("确认替换全部？") },
+            text = { Text("现有 ${ItemStore.items.size} 件物品将被删除，无法撤销。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingImport?.let { ItemStore.replaceAll(it) }
+                    pendingImport = null
+                    confirmReplace = false
+                    tip = "已替换为 ${ItemStore.items.size} 件物品"
+                }) { Text("替换", color = p.errorColor) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReplace = false }) {
+                    Text("取消", color = p.onCardSub)
                 }
             },
         )

@@ -95,27 +95,43 @@ object ItemStore {
         return arr.toString(2)
     }
 
-    // ---------- 示例数据 ----------
+    // ---------- 导入 ----------
 
-    fun seedDemo() {
-        val demo = listOf(
-            Item(newId(), "机械键盘", 1280.0, 1, "2023-03-12", "数码",
-                note = "青轴，办公用", sn = "KB-A75-2023", warranty = "已过保",
-                source = "官方旗舰店", spend = 120.0),
-            Item(newId(), "降噪耳机", 1999.0, 1, "2023-11-02", "数码",
-                note = "通勤主力", sn = "HP-1000XM4", warranty = "已过保", source = "京东自营"),
-            Item(newId(), "升降桌", 2399.0, 1, "2024-05-20", "家具",
-                note = "1.4m 双电机", warranty = "保修中", source = "线下门店"),
-            Item(newId(), "半自动咖啡机", 3680.0, 1, "2024-09-08", "厨具",
-                note = "每天一杯", warranty = "保修中", spend = 380.0),
-            Item(newId(), "机械腕表", 8600.0, 1, "2022-06-18", "收藏",
-                note = "自动机械", sn = "W-8800", warranty = "已过保", source = "专柜"),
-            Item(newId(), "微单相机", 4980.0, 1, "2023-08-30", "数码",
-                note = "旅行拍照", warranty = "已过保", income = 600.0, source = "二手购入"),
-            Item(newId(), "平板电脑", 3299.0, 1, "2024-02-14", "数码",
-                note = "看剧 + 笔记", warranty = "保修中"),
-        )
-        items = demo
+    /** 解析导入的 JSON 文本；格式不对或内容为空抛异常，由调用方提示 */
+    fun parseJson(text: String): List<Item> {
+        val t = text.trim()
+        require(t.startsWith("[")) { "不是有效的备份文件（应以 [ 开头）" }
+        val arr = JSONArray(t)
+        val list = buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val it = Item.fromJson(o)
+                require(it.name.isNotBlank()) { "第 ${i + 1} 条缺少物品名称" }
+                add(it)
+            }
+        }
+        require(list.isNotEmpty()) { "文件里没有物品" }
+        return list
+    }
+
+    /** 合并导入：id 已存在则跳过，id 为空则重新生成；返回实际新增条数 */
+    fun merge(list: List<Item>): Int {
+        val seen = items.map { it.id }.toMutableSet()
+        val added = mutableListOf<Item>()
+        list.forEach {
+            val id = it.id.ifBlank { newId() }
+            if (seen.add(id)) added += it.copy(id = id)
+        }
+        if (added.isNotEmpty()) {
+            items = items + added
+            persist()
+        }
+        return added.size
+    }
+
+    /** 覆盖导入：清空现有物品，全部换成 list */
+    fun replaceAll(list: List<Item>) {
+        items = list.map { if (it.id.isBlank()) it.copy(id = newId()) else it }
         persist()
     }
 }
