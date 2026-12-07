@@ -4,7 +4,6 @@ compose/app/build/
 compose/.gradle/
 compose/local.properties
 *.apk
-!wuji-latest.apk
 
 # 签名密钥（绝对不能进仓库）
 compose/keystore/
