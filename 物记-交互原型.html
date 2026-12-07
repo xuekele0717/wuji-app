@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>物记 · 交互原型</title>
+<style>
+:root{
+  --terra-100:#F6EDE4; --terra-200:#E9CBB8; --terra-300:#D98C6A; --terra-400:#C97B5A;
+  --terra-500:#B4644A; --terra-600:#8C4A34;
+  --ink-900:#2B211C; --ink-600:#6B5A50; --ink-300:#A8968B;
+  --underlay:rgba(42,33,29,.55);
+  --glass-stroke:rgba(255,255,255,.55);
+  --accent:#E8A87C;
+  --r-lg:28px; --r-md:20px; --r-sm:16px;
+  --dur-fast:180ms; --dur-base:240ms; --dur-slow:320ms; --dur-slower:480ms;
+  --ease-std:cubic-bezier(.2,0,0,1);
+  --ease-emph:cubic-bezier(.34,1.56,.64,1);
+  --ease-exit:cubic-bezier(.4,0,1,1);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Noto Sans SC",Roboto,sans-serif;
+  background:#241812; color:var(--ink-900);
+  display:flex;align-items:center;justify-content:center;min-height:100vh;
+}
+/* ---------- 手机外壳 ---------- */
+.phone{
+  position:relative;width:min(390px,100vw);height:min(844px,100vh);
+  border-radius:44px;overflow:hidden;isolation:isolate;
+  box-shadow:0 40px 100px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06);
+  display:flex;flex-direction:column;
+}
+@media (max-width:430px){.phone{border-radius:0;height:100vh}}
+/* ---------- 暖陶色模糊渐变背景 ---------- */
+.bg{position:absolute;inset:0;z-index:0;
+  background:
+    radial-gradient(1200px 800px at 18% 8%,#E9B79C,transparent 60%),
+    radial-gradient(900px 700px at 92% 18%,#D98C6A,transparent 60%),
+    radial-gradient(1000px 900px at 50% 112%,#8C4A34,transparent 65%),
+    linear-gradient(160deg,#F3E0D2 0%,#C97B5A 60%,#8C4A34 100%);
+}
+.blob{position:absolute;border-radius:50%;filter:blur(60px);opacity:.55;will-change:transform}
+.b1{width:320px;height:320px;background:#F0BFA6;left:-60px;top:-40px;animation:float1 18s ease-in-out infinite}
+.b2{width:280px;height:280px;background:#E08A63;right:-70px;top:120px;animation:float2 22s ease-in-out infinite}
+.b3{width:340px;height:340px;background:#7E4030;left:20%;bottom:-120px;animation:float1 26s ease-in-out infinite reverse}
+@keyframes float1{0%,100%{transform:translate(0,0)}50%{transform:translate(20px,30px)}}
+@keyframes float2{0%,100%{transform:translate(0,0)}50%{transform:translate(-24px,18px)}}
+/* ---------- 玻璃基础 ---------- */
+.glass{
+  background:linear-gradient(145deg,rgba(255,255,255,.28),rgba(255,255,255,.10));
+  -webkit-backdrop-filter:blur(20px) saturate(140%);
+  backdrop-filter:blur(20px) saturate(140%);
+  border:1px solid var(--glass-stroke);
+  box-shadow:0 10px 30px rgba(90,45,30,.22),inset 0 1px 0 rgba(255,255,255,.6);
+}
+/* 深色压底卡：玻璃卡下方的暖黑半透明垫片，从底部露出边缘形成厚度，替代灰底白卡 */
+.totalwrap{position:relative;margin-bottom:18px}
+.totalwrap .darkpad{position:absolute;left:11px;right:11px;top:11px;bottom:-9px;border-radius:26px;
+  background:linear-gradient(160deg,rgba(150,82,58,.55),rgba(112,56,38,.62));filter:blur(9px);z-index:0}
+.totalwrap .total{position:relative;z-index:1;margin:0;
+  background:linear-gradient(145deg,rgba(255,255,255,.44),rgba(255,240,228,.24))}
+/* ---------- 布局 ---------- */
+.statusbar{position:relative;z-index:2;display:flex;justify-content:space-between;
+  padding:14px 24px 4px;font-size:13px;font-weight:600;color:var(--ink-900)}
+.topbar{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:6px 20px 10px}
+.brand{font-size:24px;font-weight:800;letter-spacing:2px;color:var(--ink-900)}
+.searchbtn{width:42px;height:42px;border-radius:999px;border:1px solid var(--glass-stroke);
+  background:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  font-size:17px;cursor:pointer;color:var(--ink-900)}
+.searchbtn:active{transform:scale(.94)}
+.content{position:relative;z-index:2;flex:1;overflow-y:auto;overflow-x:hidden;padding:0 20px 120px;scrollbar-width:none}
+.content::-webkit-scrollbar{display:none}
+/* 总值卡 */
+.total{position:relative;border-radius:var(--r-lg);padding:18px 20px 20px}
+.total .label{font-size:13px;color:var(--ink-600);margin-bottom:4px}
+.total .value{font-size:40px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;
+  color:var(--ink-900);letter-spacing:-1px}
+.total .meta{font-size:13px;color:var(--ink-600);margin-top:6px}
+/* 3.1 液态高亮块 胶囊菜单 */
+.segbar{position:relative;display:flex;gap:2px;padding:4px;border-radius:999px;margin-bottom:12px}
+.segbar .glow{position:absolute;top:4px;bottom:4px;left:4px;border-radius:999px;z-index:0;
+  background:linear-gradient(145deg,rgba(255,255,255,.45),rgba(232,168,124,.32));
+  border:1px solid rgba(255,255,255,.7);
+  transition:left var(--dur-base) var(--ease-emph),width var(--dur-base) var(--ease-emph);
+  box-shadow:0 4px 14px rgba(120,60,40,.18),inset 0 1px 0 rgba(255,255,255,.7)}
+.seg{position:relative;z-index:1;flex:1;border:0;background:transparent;padding:9px 4px;border-radius:999px;
+  font-size:13px;font-weight:600;color:var(--ink-600);cursor:pointer;transition:color var(--dur-fast)}
+.seg.active{color:var(--ink-900)}
+/* 3.4 水滴筛选 */
+.filrow{position:relative;display:flex;justify-content:flex-start;margin:2px 0 12px;min-height:40px;
+  transition:min-height var(--dur-base) var(--ease-std)}
+.filrow.open{min-height:48px}
+.filrow #filCapsule{transition:opacity var(--dur-fast) var(--ease-std),transform var(--dur-fast) var(--ease-std)}
+.filrow.open #filCapsule{opacity:0;transform:scale(.92);pointer-events:none}
+.filcapsule{position:relative;z-index:3;display:inline-flex;align-items:center;gap:6px;
+  padding:9px 16px;border-radius:999px;font-size:13px;font-weight:600;color:var(--ink-900);cursor:pointer}
+.filcapsule .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.drops{position:absolute;left:0;top:0;z-index:2;pointer-events:none}
+.drop{position:absolute;left:0;top:0;height:36px;padding:0 14px;border-radius:999px;display:flex;align-items:center;
+  font-size:12.5px;font-weight:600;color:var(--ink-900);white-space:nowrap;cursor:pointer;pointer-events:auto;
+  background:linear-gradient(145deg,rgba(255,255,255,.5),rgba(255,255,255,.25));
+  border:1px solid rgba(255,255,255,.7);-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);
+  box-shadow:0 8px 20px rgba(120,60,40,.22);
+  opacity:0;transform:translate(0,0) scale(.4);transition:transform var(--dur-base) var(--ease-emph),opacity var(--dur-fast)}
+.drop.on{opacity:1;transform:translate(var(--tx),var(--ty)) scale(1)}
+/* 卡片流 */
+.cards{display:flex;flex-direction:column;gap:12px}
+.card{position:relative;display:flex;align-items:center;gap:14px;padding:16px;border-radius:var(--r-lg);
+  cursor:pointer;transform-style:preserve-3d;will-change:transform;
+  transition:transform var(--dur-base) var(--ease-std),box-shadow var(--dur-base),border-color var(--dur-fast);
+  background:linear-gradient(145deg,rgba(255,255,255,.28),rgba(255,255,255,.10));
+  -webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%);
+  border:1px solid var(--glass-stroke);
+  box-shadow:0 10px 30px rgba(90,45,30,.22),inset 0 1px 0 rgba(255,255,255,.6)}
+.card .ember{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+  background:radial-gradient(120px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.45),transparent 70%);
+  transition:opacity var(--dur-base)}
+.card:hover .ember{opacity:1}
+.card .ico{width:46px;height:46px;flex:0 0 46px;border-radius:14px;display:grid;place-items:center;font-size:22px;
+  background:rgba(255,255,255,.3);border:1px solid rgba(255,255,255,.5)}
+.card .info{flex:1;min-width:0}
+.card .name{font-size:16px;font-weight:650;color:var(--ink-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .sub{font-size:12.5px;color:var(--ink-600);margin-top:3px}
+.card .price{font-size:16px;font-weight:750;color:var(--ink-900);font-variant-numeric:tabular-nums}
+.card.flash{animation:flash 1.2s ease}
+@keyframes flash{0%,100%{box-shadow:0 10px 30px rgba(90,45,30,.22)}30%{box-shadow:0 0 0 3px var(--accent),0 10px 30px rgba(90,45,30,.22)}}
+/* 3.3 原位放大详情 */
+.detail{position:absolute;left:20px;right:20px;top:76px;bottom:34px;z-index:9;border-radius:var(--r-lg);
+  padding:20px 20px 100px;display:none;flex-direction:column;overflow-y:auto;
+  background:linear-gradient(145deg,rgba(255,255,255,.34),rgba(255,255,255,.14));
+  -webkit-backdrop-filter:blur(30px) saturate(150%);backdrop-filter:blur(30px) saturate(150%);
+  border:1px solid rgba(255,255,255,.65);
+  box-shadow:0 24px 60px rgba(70,35,20,.38),inset 0 1px 0 rgba(255,255,255,.7)}
+.detail.show{display:flex}
+.detail.anim{animation:pop var(--dur-slow) var(--ease-emph)}
+@keyframes pop{from{opacity:0;transform:scale(.86) translateY(var(--oy,40px))}to{opacity:1;transform:none}}
+.detail.closing{animation:popout 256ms var(--ease-exit) forwards}
+@keyframes popout{from{opacity:1;transform:none}to{opacity:0;transform:scale(.86) translateY(var(--oy,40px))}}
+.handle{width:44px;height:5px;border-radius:99px;background:rgba(43,33,28,.25);margin:0 auto 14px;cursor:pointer}
+.detail h2{margin:0 0 4px;font-size:22px;color:var(--ink-900)}
+.detail .dsub{font-size:13px;color:var(--ink-600);margin-bottom:16px}
+.drow{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.35);font-size:14px}
+.drow b{font-weight:700}
+.dsec{margin-top:18px;font-size:13px;font-weight:700;color:var(--ink-600);letter-spacing:.5px}
+.proof{margin-top:10px;display:flex;gap:10px;flex-wrap:wrap}
+.proof .add{flex:1;min-width:120px;height:76px;border-radius:var(--r-sm);border:1px dashed rgba(255,255,255,.75);
+  display:grid;place-items:center;font-size:12.5px;color:var(--ink-600);cursor:pointer;background:rgba(255,255,255,.12)}
+.proof .file{width:76px;height:76px;border-radius:var(--r-sm);background:rgba(255,255,255,.28);
+  border:1px solid rgba(255,255,255,.55);display:grid;place-items:center;font-size:26px}
+.closebtn{margin-top:auto;padding-top:18px}
+.closebtn button{width:100%;padding:14px;border-radius:var(--r-sm);border:1px solid rgba(255,255,255,.6);
+  background:rgba(43,33,28,.72);color:#FFF3EA;font-size:15px;font-weight:650;cursor:pointer}
+/* 缩略条 */
+.thumbstrip{position:absolute;left:20px;right:20px;bottom:26px;z-index:11;display:none;gap:8px;padding:8px;
+  border-radius:var(--r-md);overflow-x:auto;scrollbar-width:none}
+.thumbstrip::-webkit-scrollbar{display:none}
+.thumbstrip.show{display:flex;animation:fadein var(--dur-base) var(--ease-emph)}
+@keyframes fadein{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.thumb{flex:0 0 auto;width:56px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:18px;cursor:pointer;
+  background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.45);transition:transform var(--dur-fast),border-color var(--dur-fast)}
+.thumb.on{transform:translateY(-4px) scale(1.06);border-color:#fff;background:rgba(255,255,255,.42)}
+/* 3.6 底部停靠栏 */
+.dock{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:8;display:flex;gap:4px;
+  padding:8px;border-radius:999px;
+  background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(255,255,255,.08));
+  -webkit-backdrop-filter:blur(12px) saturate(130%);backdrop-filter:blur(12px) saturate(130%);
+  border:1px solid rgba(255,255,255,.5);box-shadow:0 12px 34px rgba(70,35,20,.3)}
+.ditem{position:relative;width:52px;height:48px;border:0;background:transparent;border-radius:16px;cursor:pointer;
+  display:grid;place-items:center;font-size:22px;color:var(--ink-900);
+  transition:transform var(--dur-fast) var(--ease-emph)}
+.ditem .nm{position:absolute;bottom:56px;left:50%;transform:translateX(-50%) translateY(6px);opacity:0;pointer-events:none;
+  white-space:nowrap;font-size:11.5px;font-weight:650;color:var(--ink-900);padding:5px 10px;border-radius:999px;
+  background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.7);transition:opacity var(--dur-fast),transform var(--dur-fast)}
+@media (hover:hover){
+  .dock:hover .ditem{transform:scale(1.05)}
+  .ditem:hover{transform:scale(1.25) translateY(-4px)!important}
+  .ditem:hover .nm{opacity:1;transform:translateX(-50%) translateY(0)}
+  .ditem:hover + .ditem,.ditem:has(+ .ditem:hover){transform:scale(1.1) translateY(-2px)}
+  .card:hover{box-shadow:0 18px 44px rgba(70,35,20,.32),inset 0 1px 0 rgba(255,255,255,.7);border-color:rgba(255,255,255,.85)}
+}
+.ditem.on{background:rgba(255,255,255,.34)}
+.phone.expanded .dock{opacity:0;pointer-events:none;transform:translate(-50%,24px)}
+.dock{opacity:1;transition:opacity var(--dur-base),transform var(--dur-base)}
+.ditem.showlabel .nm{opacity:1;transform:translateX(-50%) translateY(0)}
+/* 3.5 命令面板 */
+.mask{position:absolute;inset:0;z-index:20;background:rgba(20,14,11,.45);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:none;padding:80px 20px 0}
+.mask.show{display:block;animation:fadein 200ms ease}
+.palette{border-radius:var(--r-lg);overflow:hidden;
+  background:linear-gradient(145deg,rgba(255,255,255,.4),rgba(255,255,255,.2));
+  -webkit-backdrop-filter:blur(30px) saturate(150%);backdrop-filter:blur(30px) saturate(150%);
+  border:1px solid rgba(255,255,255,.65);box-shadow:0 30px 70px rgba(0,0,0,.4);
+  transform:scale(.96);animation:pop2 var(--dur-base) var(--ease-emph) forwards}
+@keyframes pop2{to{transform:scale(1)}}
+.palette input{width:100%;border:0;outline:0;padding:18px 20px;font-size:16px;background:transparent;color:var(--ink-900)}
+.palette input::placeholder{color:var(--ink-600)}
+.plist{max-height:340px;overflow-y:auto;border-top:1px solid rgba(255,255,255,.4)}
+.pitem{display:flex;align-items:center;gap:12px;padding:13px 20px;font-size:14.5px;cursor:pointer;color:var(--ink-900)}
+.pitem .pi{font-size:18px}
+.pitem mark{background:rgba(232,168,124,.5);border-radius:4px;padding:0 2px;font-weight:750}
+.pitem.sel{background:rgba(255,255,255,.35)}
+.pempty{padding:20px;font-size:13.5px;color:var(--ink-600)}
+.hint{font-size:11.5px;color:var(--ink-600);padding:8px 20px 12px;border-top:1px solid rgba(255,255,255,.35)}
+.toast{position:absolute;left:50%;bottom:150px;transform:translate(-50%,10px);z-index:30;opacity:0;pointer-events:none;
+  padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;color:#FFF3EA;background:rgba(43,33,28,.85);
+  transition:opacity var(--dur-fast),transform var(--dur-fast)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="bg"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+
+  <div class="statusbar"><span>9:41</span><span>◐ ⌁ ▮</span></div>
+  <div class="topbar">
+    <div class="brand">物记</div>
+    <button class="searchbtn" id="openPalette" title="搜索（⌘/Ctrl+K）">🔍</button>
+  </div>
+
+  <div class="content" id="content">
+    <div class="totalwrap">
+      <div class="darkpad"></div>
+      <div class="total glass">
+        <div class="label">总价值（当前口径：购入价）</div>
+        <div class="value" id="totalValue">¥0</div>
+        <div class="meta" id="totalMeta">共 0 件</div>
+      </div>
+    </div>
+
+    <!-- 3.1 液态高亮块 -->
+    <div class="segbar glass" id="segbar">
+      <div class="glow" id="glow"></div>
+      <button class="seg active" data-cat="全部">全部</button>
+      <button class="seg" data-cat="数码">数码</button>
+      <button class="seg" data-cat="家居">家居</button>
+      <button class="seg" data-cat="收藏">收藏</button>
+    </div>
+
+    <!-- 3.4 水滴筛选 -->
+    <div class="filrow">
+      <button class="filcapsule glass" id="filCapsule"><span class="dot"></span><span id="filLabel">全部价位</span></button>
+      <div class="drops" id="drops"></div>
+    </div>
+
+    <div class="cards" id="cards"></div>
+  </div>
+
+  <!-- 3.3 详情（原位放大） -->
+  <div class="detail" id="detail">
+    <div class="handle" id="handle"></div>
+    <h2 id="dName">—</h2>
+    <div class="dsub" id="dSub">—</div>
+    <div class="drow"><span>购入价</span><b id="dPrice">—</b></div>
+    <div class="drow"><span>分类</span><b id="dCat">—</b></div>
+    <div class="drow"><span>购入日期</span><b id="dDate">—</b></div>
+    <div class="drow"><span>当前状态</span><b>在用</b></div>
+    <div class="dsec">凭证（发票 / 购买记录）</div>
+    <div class="proof">
+      <div class="file">🧾</div>
+      <div class="add" id="addProof">＋ 上传发票 / 购买记录</div>
+    </div>
+    <div class="closebtn"><button id="closeDetail">收回</button></div>
+  </div>
+
+  <!-- 缩略条 -->
+  <div class="thumbstrip glass" id="thumbstrip"></div>
+
+  <!-- 3.6 底部停靠栏 -->
+  <div class="dock" id="dock">
+    <button class="ditem on" data-nm="概览">◧<span class="nm">概览</span></button>
+    <button class="ditem" data-nm="物品">▤<span class="nm">物品</span></button>
+    <button class="ditem" data-nm="新增">＋<span class="nm">新增</span></button>
+    <button class="ditem" data-nm="统计">◔<span class="nm">统计</span></button>
+    <button class="ditem" data-nm="设置">⚙<span class="nm">设置</span></button>
+  </div>
+
+  <!-- 3.5 命令面板 -->
+  <div class="mask" id="mask">
+    <div class="palette">
+      <input id="pinput" placeholder="搜索物品、分类或设置…" autocomplete="off">
+      <div class="plist" id="plist"></div>
+      <div class="hint">↑↓ 选择 · Enter 跳转 · Esc 关闭</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+/* ---------------- 数据 ---------------- */
+const ITEMS = [
+  {id:1,name:'机械键盘',cat:'数码',price:1280,ico:'⌨️',date:'2023-11-02'},
+  {id:2,name:'降噪耳机',cat:'数码',price:1899,ico:'🎧',date:'2024-01-18'},
+  {id:3,name:'胡桃木书桌',cat:'家居',price:2600,ico:'🪑',date:'2022-08-09'},
+  {id:4,name:'手冲咖啡壶',cat:'家居',price:459,ico:'☕',date:'2024-03-21'},
+  {id:5,name:'机械腕表',cat:'收藏',price:8600,ico:'⌚',date:'2021-05-14'},
+  {id:6,name:'胶片相机',cat:'收藏',price:3200,ico:'📷',date:'2023-02-27'},
+  {id:7,name:'平板电脑',cat:'数码',price:5299,ico:'📱',date:'2024-06-05'},
+];
+const fmt = n => '¥' + n.toLocaleString('zh-CN');
+
+/* ---------------- 状态 ---------------- */
+let state = { cat:'全部', price:'全部价位', expandedId:null };
+
+/* ---------------- 渲染卡片 ---------------- */
+const cardsEl = document.getElementById('cards');
+function filtered(){
+  return ITEMS.filter(it =>
+    (state.cat==='全部'||it.cat===state.cat) &&
+    pricePass(it.price)
+  );
+}
+function pricePass(p){
+  const k = state.price;
+  if(k==='全部价位') return true;
+  if(k==='¥1千以内') return p < 1000;
+  if(k==='¥1千–1万') return p>=1000 && p<10000;
+  if(k==='¥1万以上') return p>=10000;
+  return true;
+}
+function renderCards(){
+  const list = filtered();
+  cardsEl.innerHTML = '';
+  list.forEach(it=>{
+    const d = document.createElement('div');
+    d.className='card'; d.dataset.id=it.id;
+    d.innerHTML = `<span class="ember"></span>
+      <div class="ico">${it.ico}</div>
+      <div class="info"><div class="name">${it.name}</div><div class="sub">${it.cat} · ${it.date}</div></div>
+      <div class="price">${fmt(it.price)}</div>`;
+    // 3.2 随光倾斜
+    d.addEventListener('mousemove', e=>{
+      const r = d.getBoundingClientRect();
+      const dx = (e.clientX - r.left)/r.width - .5;
+      const dy = (e.clientY - r.top)/r.height - .5;
+      d.style.transform = `perspective(800px) rotateY(${dx*6}deg) rotateX(${-dy*6}deg) translateZ(0)`;
+      d.style.setProperty('--mx', (e.clientX-r.left)+'px');
+      d.style.setProperty('--my', (e.clientY-r.top)+'px');
+    });
+    d.addEventListener('mouseleave', ()=>{ d.style.transform=''; });
+    // 3.3 打开详情
+    d.addEventListener('click', ()=> openDetail(it.id, d));
+    cardsEl.appendChild(d);
+  });
+  if(!list.length){
+    cardsEl.innerHTML = `<div class="card" style="justify-content:center;color:var(--ink-600);font-size:14px">没有符合条件的物品</div>`;
+  }
+  rollTotal(list.reduce((s,i)=>s+i.price,0), list.length);
+}
+
+/* ---------------- 数字滚动 ---------------- */
+let rollRAF=null;
+function rollTotal(target, count){
+  const el = document.getElementById('totalValue');
+  const meta = document.getElementById('totalMeta');
+  const from = parseInt(el.dataset.v||'0',10) || 0;
+  el.dataset.v = target;
+  meta.textContent = `共 ${count} 件`;
+  cancelAnimationFrame(rollRAF);
+  const t0 = performance.now(), dur=480;
+  (function step(t){
+    const p = Math.min(1,(t-t0)/dur);
+    const e = 1-Math.pow(1-p,3);
+    el.textContent = fmt(Math.round(from+(target-from)*e));
+    if(p<1) rollRAF=requestAnimationFrame(step);
+    else el.textContent = fmt(target);
+  })(t0);
+}
+
+/* ---------------- 3.1 液态高亮 ---------------- */
+const segbar=document.getElementById('segbar'), glow=document.getElementById('glow');
+function moveGlow(btn){
+  const b=btn.getBoundingClientRect(), s=segbar.getBoundingClientRect();
+  const w = b.width, left = b.left - s.left;
+  // 先拉长再回弹
+  glow.style.width = (w*1.15)+'px';
+  glow.style.left = (left - w*0.075)+'px';
+  clearTimeout(glow._t);
+  glow._t = setTimeout(()=>{ glow.style.width=w+'px'; glow.style.left=left+'px'; }, 90);
+}
+segbar.querySelectorAll('.seg').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    segbar.querySelectorAll('.seg').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    moveGlow(btn);
+    state.cat = btn.dataset.cat;
+    renderCards();
+  });
+});
+window.addEventListener('load', ()=> moveGlow(segbar.querySelector('.seg.active')));
+window.addEventListener('resize', ()=> moveGlow(segbar.querySelector('.seg.active')));
+
+/* ---------------- 3.4 水滴筛选 ---------------- */
+const filCapsule=document.getElementById('filCapsule'), dropsEl=document.getElementById('drops'), filLabel=document.getElementById('filLabel');
+const PRICE_OPTS=['全部价位','¥1千以内','¥1千–1万','¥1万以上'];
+let dropsOpen=false;
+filCapsule.addEventListener('click', ()=>{
+  if(dropsOpen){ closeDrops(); return; }
+  openDrops();
+});
+function openDrops(){
+  dropsOpen=true;
+  const row=filCapsule.parentElement; row.classList.add('open');
+  const r=filCapsule.getBoundingClientRect(), s=filCapsule.parentElement.getBoundingClientRect();
+  dropsEl.innerHTML='';
+  const baseL = r.left - s.left, baseT = r.top - s.top;
+  PRICE_OPTS.forEach((opt,i)=>{
+    const el=document.createElement('div');
+    el.className='drop'; el.textContent=opt;
+    el.style.left='0px'; el.style.top='0px';
+    dropsEl.appendChild(el);
+    // 水滴在胶囊原位水平分裂展开
+    const tx = i*90;
+    const ty = 0;
+    el.style.setProperty('--tx', tx+'px');
+    el.style.setProperty('--ty', ty+'px');
+    requestAnimationFrame(()=>setTimeout(()=>el.classList.add('on'), 20+i*40));
+    el.addEventListener('click', ev=>{ ev.stopPropagation(); chooseOption(opt); });
+  });
+  setTimeout(()=>document.addEventListener('click', outsideClose),0);
+}
+function outsideClose(e){ if(!dropsEl.contains(e.target)&&!filCapsule.contains(e.target)) closeDrops(); }
+function closeDrops(){
+  dropsOpen=false;
+  filCapsule.parentElement.classList.remove('open');
+  document.removeEventListener('click', outsideClose);
+  [...dropsEl.children].forEach((el,i)=>{
+    el.classList.remove('on');
+    setTimeout(()=>el.remove(), 240);
+  });
+}
+function chooseOption(opt){
+  // 选中项吸回、其余融回
+  [...dropsEl.children].forEach((el,i)=>{
+    if(el.textContent===opt){ el.classList.remove('on'); }
+    else { el.style.setProperty('--tx','0px'); el.style.setProperty('--ty','0px'); el.classList.remove('on'); }
+  });
+  dropsOpen=false; document.removeEventListener('click', outsideClose);
+  filCapsule.parentElement.classList.remove('open');
+  setTimeout(()=>dropsEl.innerHTML='',260);
+  state.price = opt; filLabel.textContent = opt;
+  if(opt==='全部价位') filLabel.textContent='全部价位';
+  renderCards();
+  toast('已筛选：'+opt);
+}
+
+/* ---------------- 3.3 原位放大 ---------------- */
+const detail=document.getElementById('detail'), thumbstrip=document.getElementById('thumbstrip'), content=document.getElementById('content');
+function openDetail(id, cardEl){
+  state.expandedId=id;
+  document.getElementById('phone').classList.add('expanded');
+  const it=ITEMS.find(x=>x.id===id);
+  document.getElementById('dName').textContent=it.name;
+  document.getElementById('dSub').textContent=it.cat+' · 购入于 '+it.date;
+  document.getElementById('dPrice').textContent=fmt(it.price);
+  document.getElementById('dCat').textContent=it.cat;
+  document.getElementById('dDate').textContent=it.date;
+  // 记录原卡片位置，设置动画原点（近似 FLIP）
+  if(cardEl){
+    const r=cardEl.getBoundingClientRect();
+    detail.style.setProperty('--oy', (r.top-76)+'px');
+  }
+  detail.classList.add('show','anim');
+  // 缩略条
+  thumbstrip.innerHTML='';
+  ITEMS.forEach(x=>{
+    const t=document.createElement('div');
+    t.className='thumb'+(x.id===id?' on':'');
+    t.textContent=x.ico; t.title=x.name;
+    t.addEventListener('click',()=>switchDetail(x.id,t));
+    thumbstrip.appendChild(t);
+  });
+  thumbstrip.classList.add('show');
+}
+function switchDetail(id, thumbEl){
+  state.expandedId=id;
+  const it=ITEMS.find(x=>x.id===id);
+  detail.style.transition='opacity 120ms';
+  detail.style.opacity='0';
+  setTimeout(()=>{
+    document.getElementById('dName').textContent=it.name;
+    document.getElementById('dSub').textContent=it.cat+' · 购入于 '+it.date;
+    document.getElementById('dPrice').textContent=fmt(it.price);
+    document.getElementById('dCat').textContent=it.cat;
+    document.getElementById('dDate').textContent=it.date;
+    detail.style.opacity='1';
+    [...thumbstrip.children].forEach(c=>c.classList.remove('on'));
+    thumbEl.classList.add('on');
+  },120);
+}
+function closeDetail(){
+  detail.classList.remove('anim');
+  detail.classList.add('closing');
+  setTimeout(()=>{
+    detail.classList.remove('show','closing');
+    detail.style.opacity=''; detail.style.transition='';
+    thumbstrip.classList.remove('show');
+    state.expandedId=null;
+    document.getElementById('phone').classList.remove('expanded');
+  },256);
+}
+document.getElementById('closeDetail').addEventListener('click',closeDetail);
+document.getElementById('handle').addEventListener('click',closeDetail);
+document.getElementById('addProof').addEventListener('click',()=>toast('打开采集面板：拍照 / 相册 / 文件'));
+
+/* ---------------- 3.6 停靠栏 ---------------- */
+document.querySelectorAll('.ditem').forEach(b=>{
+  b.addEventListener('click',()=>{
+    document.querySelectorAll('.ditem').forEach(x=>{x.classList.remove('on');x.classList.remove('showlabel');});
+    b.classList.add('on','showlabel');
+    clearTimeout(b._lt); b._lt=setTimeout(()=>b.classList.remove('showlabel'),1600);
+    toast('切换到：'+b.dataset.nm);
+  });
+});
+
+/* ---------------- 3.5 命令面板 ---------------- */
+const mask=document.getElementById('mask'), pinput=document.getElementById('pinput'), plist=document.getElementById('plist');
+let palSel=0, palResults=[];
+function openPalette(){
+  mask.classList.add('show');
+  pinput.value=''; renderPalette(''); palSel=0;
+  setTimeout(()=>pinput.focus(),60);
+}
+function closePalette(){
+  mask.classList.remove('show');
+}
+function searchAll(q){
+  const all=[
+    ...ITEMS.map(i=>({type:'item',id:i.id,label:i.name,ico:i.ico,sub:i.cat})),
+    {type:'setting',label:'价值口径设置',ico:'⚙️',sub:'设置'},
+    {type:'setting',label:'账号与同步',ico:'☁️',sub:'设置'},
+    {type:'setting',label:'减弱动态效果',ico:'🎚️',sub:'无障碍'},
+  ];
+  if(!q.trim()) return all.slice(0,6);
+  const lq=q.toLowerCase();
+  return all.filter(x=>x.label.toLowerCase().includes(lq)||x.sub.toLowerCase().includes(lq));
+}
+function hl(text,q){
+  if(!q) return text;
+  const i=text.toLowerCase().indexOf(q.toLowerCase());
+  if(i<0) return text;
+  return text.slice(0,i)+'<mark>'+text.slice(i,i+q.length)+'</mark>'+text.slice(i+q.length);
+}
+function renderPalette(q){
+  palResults=searchAll(q); palSel=0;
+  if(!palResults.length){ plist.innerHTML='<div class="pempty">无匹配结果 · 试试「新建物品」</div>'; return; }
+  plist.innerHTML=palResults.map((x,i)=>
+    `<div class="pitem${i===0?' sel':''}" data-i="${i}"><span class="pi">${x.ico}</span><span>${hl(x.label,q)}<span style="color:var(--ink-600);font-size:12px"> · ${x.sub}</span></span></div>`
+  ).join('');
+  plist.querySelectorAll('.pitem').forEach(el=>{
+    el.addEventListener('click',()=>{ palSel=+el.dataset.i; execPalette(); });
+  });
+}
+function execPalette(){
+  const r=palResults[palSel]; if(!r) return;
+  const target=r;
+  closePalette();
+  setTimeout(()=>{
+    if(target.type==='item'){
+      const card=document.querySelector('.card[data-id="'+target.id+'"]');
+      if(card){ card.scrollIntoView({block:'center'}); card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+        setTimeout(()=>openDetail(target.id, card),200);
+      } else { openDetail(target.id, null); }
+    } else { toast('跳转到设置：'+target.label); }
+  },180);
+}
+pinput.addEventListener('input',()=>renderPalette(pinput.value));
+pinput.addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'){ e.preventDefault(); palSel=Math.min(palSel+1,palResults.length-1); markSel(); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); palSel=Math.max(palSel-1,0); markSel(); }
+  else if(e.key==='Enter'){ e.preventDefault(); execPalette(); }
+  else if(e.key==='Escape'){ closePalette(); }
+});
+function markSel(){
+  plist.querySelectorAll('.pitem').forEach((el,i)=>el.classList.toggle('sel',i===palSel));
+  const el=plist.querySelector('.pitem.sel'); if(el) el.scrollIntoView({block:'nearest'});
+}
+mask.addEventListener('click',e=>{ if(e.target===mask) closePalette(); });
+document.getElementById('openPalette').addEventListener('click',openPalette);
+document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); mask.classList.contains('show')?closePalette():openPalette(); }
+  if(e.key==='Escape'){ if(mask.classList.contains('show')) closePalette(); else if(state.expandedId) closeDetail(); }
+});
+
+/* ---------------- toast ---------------- */
+let toastT=null;
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),1600);
+}
+
+/* ---------------- init ---------------- */
+renderCards();
+</script>
+</body>
+</html>

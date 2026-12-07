@@ -1,0 +1,285 @@
+package com.wuji.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wuji.app.data.ItemStore
+import com.wuji.app.data.Updater
+import com.wuji.app.ui.components.PageHeader
+import com.wuji.app.ui.theme.AllPalettes
+import com.wuji.app.ui.theme.GlassCard
+import com.wuji.app.ui.theme.GlassRow
+import com.wuji.app.ui.theme.LocalPalette
+import com.wuji.app.ui.theme.SectionLabel
+import com.wuji.app.ui.theme.errorColor
+import com.wuji.app.ui.util.Prefs
+
+@Composable
+fun SettingsScreen(
+    paletteKey: String,
+    onPaletteChange: (String) -> Unit,
+    onOpenItem: (String) -> Unit,
+) {
+    val p = LocalPalette.current
+    val clip = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    var confirmClear by remember { mutableStateOf(false) }
+    var tip by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var updateState by remember { mutableStateOf<Updater.Result?>(null) }
+
+    Column(Modifier.fillMaxSize()) {
+        PageHeader("设置")
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 108.dp),
+        ) {
+            item { SectionLabel("主题配色") }
+            item {
+                GlassCard(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AllPalettes.forEach { pal ->
+                            val on = pal.key == paletteKey
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable { onPaletteChange(pal.key) }
+                                    .padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(pal.pageTop, pal.pageMid, pal.pageBottom)
+                                            )
+                                        )
+                                        .border(
+                                            if (on) 2.dp else 0.8.dp,
+                                            if (on) p.accent else p.border,
+                                            CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (on) {
+                                        Box(
+                                            Modifier.size(18.dp).clip(CircleShape).background(pal.accent),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.Check, null,
+                                                Modifier.size(12.dp),
+                                                tint = pal.onAccent,
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    pal.label,
+                                    color = if (on) p.accentInk else p.onCardSub,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { SectionLabel("数据") }
+            item {
+                GlassCard(modifier = Modifier.padding(horizontal = 12.dp), contentPadding = 0) {
+                    GlassRow(
+                        "载入示例数据",
+                        subtitle = "插入 7 件演示物品，方便看效果",
+                        icon = Icons.Outlined.PlaylistAdd,
+                        showDivider = true,
+                        onClick = {
+                            ItemStore.seedDemo()
+                            tip = "已载入 ${ItemStore.items.size} 件示例"
+                        },
+                    )
+                    GlassRow(
+                        "导出为 JSON",
+                        subtitle = "复制全部物品到剪贴板",
+                        icon = Icons.Outlined.FileDownload,
+                        showDivider = true,
+                        onClick = {
+                            clip.setText(AnnotatedString(ItemStore.exportJson()))
+                            tip = "已复制 ${ItemStore.items.size} 件物品的 JSON"
+                        },
+                    )
+                    GlassRow(
+                        "清空全部数据",
+                        subtitle = "${ItemStore.items.size} 项 · 共 ${ItemStore.units()} 件",
+                        icon = Icons.Outlined.DeleteOutline,
+                        onClick = { confirmClear = true },
+                    )
+                }
+            }
+
+            item { SectionLabel("关于") }
+            item {
+                GlassCard(modifier = Modifier.padding(horizontal = 12.dp), contentPadding = 0) {
+                    val curVer = Updater.currentVersionName(ctx)
+                    GlassRow(
+                        "检查更新",
+                        subtitle = when (val r = updateState) {
+                            null -> "当前 v$curVer"
+                            is Updater.Result.Failed -> r.message
+                            is Updater.Result.UpToDate -> "已是最新版本 v$curVer"
+                            is Updater.Result.Available -> "发现新版本 v${r.latestName}"
+                        },
+                        icon = Icons.Outlined.Refresh,
+                        value = if (checking) "检查中…" else "",
+                        showDivider = true,
+                        onClick = {
+                            if (checking) return@GlassRow
+                            checking = true
+                            Updater.check(ctx) { r ->
+                                checking = false
+                                updateState = r
+                            }
+                        },
+                    )
+                    GlassRow("物记", subtitle = "记录物品价值 · 发票购买记录", icon = Icons.Outlined.Info, value = "v$curVer")
+                    GlassRow("本地存储", subtitle = "数据仅保存在本机，不上传", icon = Icons.Outlined.Palette, value = "离线可用")
+                }
+            }
+
+            if (tip != null) {
+                item {
+                    Text(
+                        tip!!,
+                        color = p.accentInk,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.padding(start = 26.dp, top = 12.dp, end = 26.dp),
+                    )
+                }
+            }
+
+            if (ItemStore.items.isNotEmpty()) {
+                item { SectionLabel("最近添加") }
+                item {
+                    GlassCard(modifier = Modifier.padding(horizontal = 12.dp), contentPadding = 0) {
+                        val recent = ItemStore.items.takeLast(3).reversed()
+                        recent.forEachIndexed { i, it ->
+                            GlassRow(
+                                title = it.name,
+                                subtitle = "${it.category} · ${it.date}",
+                                value = com.wuji.app.data.money(it.line),
+                                showDivider = i != recent.lastIndex,
+                                onClick = { onOpenItem(it.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 发现新版本：弹窗确认后走系统 DownloadManager 下载并调起安装器
+    val avail = updateState as? Updater.Result.Available
+    if (avail != null) {
+        AlertDialog(
+            onDismissRequest = { updateState = null },
+            containerColor = p.panel,
+            titleContentColor = p.onCard,
+            textContentColor = p.onCardSub,
+            title = { Text("发现新版本 v${avail.latestName}") },
+            text = {
+                Text(
+                    buildString {
+                        append(avail.notes)
+                        if (avail.sizeMb > 0) append("\n\n安装包约 %.1f MB".format(avail.sizeMb))
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    updateState = null
+                    val id = Updater.download(ctx, avail.apkUrl, "wuji-${avail.latestName}.apk")
+                    tip = if (id > 0) {
+                        "正在后台下载，完成后会自动弹出安装"
+                    } else {
+                        "下载失败：无法写入文件或网络异常"
+                    }
+                }) { Text("下载并安装", color = p.accentInk) }
+            },
+            dismissButton = {
+                TextButton(onClick = { updateState = null }) {
+                    Text("稍后", color = p.onCardSub)
+                }
+            },
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = p.panel,
+            titleContentColor = p.onCard,
+            textContentColor = p.onCardSub,
+            title = { Text("清空全部数据？") },
+            text = { Text("将删除 ${ItemStore.items.size} 件物品及其全部凭证，无法撤销。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    ItemStore.clear()
+                    confirmClear = false
+                    tip = "已清空全部数据"
+                }) { Text("清空", color = p.errorColor) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text("取消", color = p.onCardSub)
+                }
+            },
+        )
+    }
+}
