@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6",
+  "versionCode": 11,
+  "versionName": "3.8",
   "apk": "wuji-latest.apk",
-  "notes": ""
+  "notes": "新增项目账本：兴建项目、记录收入与支出、自动统计盈亏与月均营收、自然月账本、月度净利趋势图，支持 JSON 导入导出"
 }
