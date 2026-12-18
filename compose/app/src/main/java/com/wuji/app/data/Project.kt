@@ -121,5 +121,5 @@ fun projectMonthCount(start: String, entries: List<Entry>, now: String = today()
     return ((ty - sy) * 12 + (tm - sm) + 1).coerceAtLeast(1)
 }
 
-fun entryCategories(type: String): List<String> =
-    if (type == ENTRY_INCOME) INCOME_CATEGORIES else EXPENSE_CATEGORIES
+/** 当前生效的分类（可自定义，保存在 ProjectStore） */
+fun entryCategories(type: String): List<String> = ProjectStore.categoriesOf(type)

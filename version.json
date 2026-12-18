@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "3.8",
+  "versionCode": 12,
+  "versionName": "3.9",
   "apk": "wuji-latest.apk",
-  "notes": "新增项目账本：兴建项目、记录收入与支出、自动统计盈亏与月均营收、自然月账本、月度净利趋势图，支持 JSON 导入导出"
+  "notes": "记一笔的分类支持自定义：可在分类旁「管理」里添加、改名、删除支出/收入分类，改名会同步更新已有流水"
 }

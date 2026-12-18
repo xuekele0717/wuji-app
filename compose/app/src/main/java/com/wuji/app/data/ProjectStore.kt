@@ -28,6 +28,9 @@ object ProjectStore {
         private set
     var entries by mutableStateOf<List<Entry>>(emptyList())
         private set
+    /** 自定义分类：type -> 分类列表；未设置时用默认列表 */
+    var customCategories by mutableStateOf<Map<String, List<String>>>(emptyMap())
+        private set
 
     private var appContext: Context? = null
     private var loaded = false
@@ -55,6 +58,20 @@ object ProjectStore {
                         if (e.projectId.isNotBlank()) add(if (e.id.isBlank()) e.copy(id = newId()) else e)
                     }
                 }
+                val cObj = root.optJSONObject("categories")
+                if (cObj != null) {
+                    val map = HashMap<String, List<String>>()
+                    for (t in listOf(ENTRY_EXPENSE, ENTRY_INCOME)) {
+                        val arr = cObj.optJSONArray(t) ?: continue
+                        val list = ArrayList<String>()
+                        for (i in 0 until arr.length()) {
+                            val s = arr.optString(i).trim()
+                            if (s.isNotBlank() && s !in list) list.add(s)
+                        }
+                        if (list.isNotEmpty()) map[t] = list
+                    }
+                    customCategories = map
+                }
             }
         }
         loaded = true
@@ -66,8 +83,70 @@ object ProjectStore {
         val pArr = JSONArray(); projects.forEach { pArr.put(it.toJson()) }
         val eArr = JSONArray(); entries.forEach { eArr.put(it.toJson()) }
         root.put("projects", pArr); root.put("entries", eArr)
+        if (customCategories.isNotEmpty()) {
+            val cObj = JSONObject()
+            customCategories.forEach { (t, list) ->
+                val arr = JSONArray(); list.forEach { arr.put(it) }
+                cObj.put(t, arr)
+            }
+            root.put("categories", cObj)
+        }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY, root.toString()).commit()
+    }
+
+    // ---------- 分类 ----------
+
+    private fun defaultCategories(type: String): List<String> =
+        if (type == ENTRY_INCOME) INCOME_CATEGORIES else EXPENSE_CATEGORIES
+
+    /** 当前分类（自定义优先，否则默认） */
+    fun categoriesOf(type: String): List<String> {
+        val custom = customCategories[type]
+        return if (!custom.isNullOrEmpty()) custom else defaultCategories(type)
+    }
+
+    private fun saveCategories(type: String, list: List<String>) {
+        customCategories = customCategories + (type to list)
+        persist()
+    }
+
+    fun addCategory(type: String, name: String): Boolean {
+        val n = name.trim()
+        if (n.isBlank()) return false
+        val cur = categoriesOf(type)
+        if (cur.any { it == n }) return false
+        saveCategories(type, cur + n)
+        return true
+    }
+
+    /** 改名：该分类下的流水一并改成新名字 */
+    fun renameCategory(type: String, old: String, new: String): Boolean {
+        val n = new.trim()
+        if (n.isBlank() || n == old) return false
+        val cur = categoriesOf(type)
+        if (cur.any { it == n }) return false
+        if (old !in cur) return false
+        saveCategories(type, cur.map { if (it == old) n else it })
+        entries = entries.map { e ->
+            if (e.type == type && e.category == old) e.copy(category = n) else e
+        }
+        persist()
+        return true
+    }
+
+    /** 删除分类：该分类下的流水改为「其他」或剩余的第一个分类 */
+    fun removeCategory(type: String, name: String): Boolean {
+        val cur = categoriesOf(type)
+        if (name !in cur) return false
+        val left = cur.filterNot { it == name }
+        if (left.isEmpty()) return false
+        val fallback = left.firstOrNull { it == "其他" } ?: left.first()
+        entries = entries.map { e ->
+            if (e.type == type && e.category == name) e.copy(category = fallback) else e
+        }
+        saveCategories(type, left)
+        return true
     }
 
     fun newId(): String = UUID.randomUUID().toString()
@@ -119,6 +198,7 @@ object ProjectStore {
     fun clear() {
         projects = emptyList()
         entries = emptyList()
+        customCategories = emptyMap()
         persist()
     }
 
@@ -319,6 +399,16 @@ object ProjectStore {
         if (plan.projects.isEmpty() && plan.entries.isEmpty()) return
         projects = projects + plan.projects
         entries = entries + plan.entries
+        // 导入流水里出现的未知分类自动补进当前分类表，避免显示成分离的孤立项
+        for (t in listOf(ENTRY_EXPENSE, ENTRY_INCOME)) {
+            val cur = categoriesOf(t).toMutableList()
+            var changed = false
+            plan.entries.filter { it.type == t }.forEach { e ->
+                val c = e.category.trim()
+                if (c.isNotBlank() && c !in cur) { cur.add(c); changed = true }
+            }
+            if (changed) customCategories = customCategories + (t to cur.toList())
+        }
         persist()
     }
 }

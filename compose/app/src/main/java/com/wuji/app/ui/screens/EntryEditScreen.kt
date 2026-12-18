@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -73,6 +76,7 @@ fun EntryEditScreen(entry: Entry?, projectId: String, onClose: () -> Unit) {
     var note by remember { mutableStateOf(entry?.note ?: "") }
     var tip by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showCats by remember { mutableStateOf(false) }
 
     fun save() {
         val amt = amount.trim().toDoubleOrNull()
@@ -153,8 +157,21 @@ fun EntryEditScreen(entry: Entry?, projectId: String, onClose: () -> Unit) {
 
             item {
                 GlassCard(contentPadding = 16) {
-                    Text("分类", color = p.onCardSub, fontSize = 11.5.sp)
-                    val cats = entryCategories(type)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("分类", color = p.onCardSub, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            "管理",
+                            color = p.accentInk,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { showCats = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                    val cats = entryCategories(type).let { list ->
+                        if (category.isNotBlank() && category !in list) list + category else list
+                    }
                     FlowRow(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -229,6 +246,19 @@ fun EntryEditScreen(entry: Entry?, projectId: String, onClose: () -> Unit) {
         }
     }
 
+    if (showCats) {
+        CategoryManagerDialog(
+            type = type,
+            selected = category,
+            onSelect = { category = it },
+            onDismiss = {
+                showCats = false
+                val list = entryCategories(type)
+                if (category !in list) category = list.first()
+            },
+        )
+    }
+
     if (confirmDelete && entry != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -256,6 +286,156 @@ fun EntryEditScreen(entry: Entry?, projectId: String, onClose: () -> Unit) {
             },
         )
     }
+}
+
+/** 分类管理弹窗：添加 / 改名 / 删除，点分类名即选中 */
+@Composable
+private fun CategoryManagerDialog(
+    type: String,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val cats = entryCategories(type)
+    var input by remember { mutableStateOf("") }
+    var editingOld by remember { mutableStateOf<String?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.panel,
+        titleContentColor = p.onCard,
+        textContentColor = p.onCardSub,
+        title = { Text(if (type == ENTRY_INCOME) "管理收入分类" else "管理支出分类") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp)) {
+                Column(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    cats.forEach { c ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (editingOld == c) {
+                                WujiField(
+                                    value = editText,
+                                    onValueChange = { editText = it },
+                                    label = "分类名称",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = {
+                                    val n = editText.trim()
+                                    when {
+                                        n.isBlank() -> msg = "名称不能为空"
+                                        n != c && n in cats -> msg = "已经有同名分类了"
+                                        else -> {
+                                            val ok = ProjectStore.renameCategory(type, c, n)
+                                            if (ok) {
+                                                if (selected == c) onSelect(n)
+                                                msg = null
+                                            }
+                                            editingOld = null
+                                        }
+                                    }
+                                }) { Text("保存", color = p.accentInk) }
+                                TextButton(onClick = { editingOld = null }) {
+                                    Text("取消", color = p.onCardSub)
+                                }
+                            } else {
+                                Row(
+                                    Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onSelect(c) }
+                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        c,
+                                        color = if (c == selected) p.accentInk else p.onCard,
+                                        fontSize = 15.sp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (c == selected) {
+                                        Text("当前", color = p.accentInk, fontSize = 11.sp)
+                                    }
+                                }
+                                Text(
+                                    "改名",
+                                    color = p.accentInk,
+                                    fontSize = 12.5.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            editingOld = c
+                                            editText = c
+                                            msg = null
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                                if (cats.size > 1) {
+                                    Text(
+                                        "删除",
+                                        color = p.errorColor,
+                                        fontSize = 12.5.sp,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                if (ProjectStore.removeCategory(type, c)) {
+                                                    msg = "已删除「$c」，相关流水改归到剩余分类"
+                                                    if (selected == c) {
+                                                        val left = entryCategories(type)
+                                                        if (left.isNotEmpty()) onSelect(left.first())
+                                                    }
+                                                } else {
+                                                    msg = "至少保留一个分类"
+                                                }
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (msg != null) {
+                    Text(msg!!, color = p.accentInk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WujiField(
+                        value = input,
+                        onValueChange = { input = it },
+                        label = "新分类名称",
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        val n = input.trim()
+                        when {
+                            n.isBlank() -> msg = "名称不能为空"
+                            n in cats -> msg = "已经有同名分类了"
+                            ProjectStore.addCategory(type, n) -> {
+                                input = ""
+                                msg = null
+                                onSelect(n)
+                            }
+                            else -> msg = "添加失败"
+                        }
+                    }) { Text("添加", color = p.accentInk) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("完成", color = p.accentInk) }
+        },
+    )
 }
 
 /** 去掉多余小数位：12.50 → 12.5，12.00 → 12 */
