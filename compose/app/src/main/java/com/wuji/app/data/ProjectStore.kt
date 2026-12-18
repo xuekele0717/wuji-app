@@ -227,8 +227,8 @@ object ProjectStore {
     /** 自然月账本：从项目开始月到本月，每月一行（含无流水的月份），最近月份在前 */
     fun ledgerMonths(project: Project): List<MonthRow> {
         val list = entries.filter { it.projectId == project.id }
-        val base = normDate(project.start).ifBlank {
-            list.minOfOrNull { normDate(it.date) }?.take(7)?.let { normDate(it) } ?: today()
+        val base = normDate(project.start).let { if (it.length >= 7) it else "" }.ifBlank {
+            list.minOfOrNull { normDate(it.date) }?.takeIf { it.length >= 7 } ?: today()
         }
         val sy = base.substring(0, 4).toIntOrNull() ?: return emptyList()
         val sm = base.substring(5, 7).toIntOrNull() ?: return emptyList()
@@ -265,7 +265,7 @@ object ProjectStore {
             val pname = projects.firstOrNull { it.id == e.projectId }?.name ?: ""
             eArr.put(JSONObject().apply {
                 put("id", e.id); put("projectId", e.projectId); put("project", pname)
-                put("type", e.type); put("amount", e.amount); put("date", e.date)
+                put("type", e.type); put("amount", e.amount); put("date", e.date); put("time", e.time)
                 put("category", e.category); put("platform", e.platform)
                 put("orderNo", e.orderNo); put("note", e.note)
             })

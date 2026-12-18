@@ -329,7 +329,7 @@ private fun EntryRow(e: Entry, onClick: () -> Unit) {
                     fontSize = 13.5.sp,
                 )
                 Text(
-                    listOf(e.date, e.note, e.orderNo.takeIf { it.isNotBlank() }?.let { "单号 $it" })
+                    listOf(e.date + (if (e.time.isNotBlank()) " ${e.time}" else ""), e.note, e.orderNo.takeIf { it.isNotBlank() }?.let { "单号 $it" })
                         .filter { !it.isNullOrBlank() }
                         .joinToString(" · "),
                     color = p.onCardSub,

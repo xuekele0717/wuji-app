@@ -44,6 +44,8 @@ data class Entry(
     val type: String = ENTRY_EXPENSE,
     val amount: Double = 0.0,
     val date: String = "",
+    /** 可选时间 HH:mm，空表示没填 */
+    val time: String = "",
     val category: String = "",
     val platform: String = "",
     val orderNo: String = "",
@@ -53,7 +55,7 @@ data class Entry(
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("projectId", projectId); put("type", type); put("amount", amount)
-        put("date", date); put("category", category); put("platform", platform)
+        put("date", date); put("time", time); put("category", category); put("platform", platform)
         put("orderNo", orderNo); put("note", note)
     }
 
@@ -68,6 +70,7 @@ data class Entry(
                 type = if (income) ENTRY_INCOME else ENTRY_EXPENSE,
                 amount = amount,
                 date = o.optString("date"),
+                time = normTime(o.optString("time")),
                 category = o.optString("category"),
                 platform = o.optString("platform"),
                 orderNo = o.optString("orderNo").ifBlank { o.optString("order_no") },
@@ -96,6 +99,17 @@ data class MonthRow(
     val expense: Double,
     val profit: Double,
 )
+
+/** 规范时间：HH:mm；空或解析失败返回空串 */
+fun normTime(raw: String): String {
+    val s = raw.trim().replace('：', ':').replace('.', ':')
+    if (s.isEmpty()) return ""
+    val parts = s.split(":")
+    val h = parts.getOrNull(0)?.toIntOrNull() ?: return ""
+    val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+    if (h !in 0..23 || m !in 0..59) return ""
+    return "%02d:%02d".format(h, m)
+}
 
 /** 规范日期：yyyy-MM-dd；解析失败返回 fallback */
 fun normDate(raw: String, fallback: String = ""): String {

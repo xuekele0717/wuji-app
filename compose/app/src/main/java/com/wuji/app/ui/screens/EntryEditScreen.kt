@@ -44,8 +44,10 @@ import com.wuji.app.data.PLATFORMS
 import com.wuji.app.data.ProjectStore
 import com.wuji.app.data.entryCategories
 import com.wuji.app.data.money
+import com.wuji.app.data.normTime
 import com.wuji.app.data.today
 import com.wuji.app.ui.components.WheelDateField
+import com.wuji.app.ui.components.WheelTimeField
 import com.wuji.app.ui.theme.CircleIconButton
 import com.wuji.app.ui.theme.GlassCard
 import com.wuji.app.ui.theme.GlassPill
@@ -64,6 +66,7 @@ fun EntryEditScreen(entry: Entry?, projectId: String, onClose: () -> Unit) {
     var type by remember { mutableStateOf(entry?.type ?: ENTRY_EXPENSE) }
     var amount by remember { mutableStateOf(if (entry != null && entry.amount > 0) trimNum2(entry.amount) else "") }
     var date by remember { mutableStateOf(entry?.date?.ifBlank { today() } ?: today()) }
+    var time by remember { mutableStateOf(entry?.time ?: "") }
     var category by remember {
         mutableStateOf(
             entry?.category?.ifBlank {
@@ -86,6 +89,7 @@ fun EntryEditScreen(entry: Entry?, projectId: String, onClose: () -> Unit) {
             type = type,
             amount = amt,
             date = date.trim().ifBlank { today() },
+            time = normTime(time),
             category = category,
             platform = platform,
             orderNo = orderNo.trim(),
@@ -150,6 +154,12 @@ fun EntryEditScreen(entry: Entry?, projectId: String, onClose: () -> Unit) {
                         label = "日期",
                         value = date,
                         onValueChange = { date = it },
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    WheelTimeField(
+                        label = "时间（选填）",
+                        value = time,
+                        onValueChange = { time = it },
                         modifier = Modifier.padding(top = 12.dp),
                     )
                 }
@@ -268,7 +278,7 @@ fun EntryEditScreen(entry: Entry?, projectId: String, onClose: () -> Unit) {
             title = { Text("删除这笔流水？") },
             text = {
                 Text(
-                    "${if (entry.isIncome) "收入" else "支出"} ${money(entry.amount)} · ${entry.date}" +
+                    "${if (entry.isIncome) "收入" else "支出"} ${money(entry.amount)} · ${entry.date}" + (if (entry.time.isNotBlank()) " ${entry.time}" else "") +
                         (if (entry.note.isNotBlank()) "\n${entry.note}" else "")
                 )
             },

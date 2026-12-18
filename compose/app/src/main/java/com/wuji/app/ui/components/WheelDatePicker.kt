@@ -250,6 +250,107 @@ private fun Wheel(
     }
 }
 
+/** 可选的“时间域”：点击弹出时/分两列滚轮；可清空表示未填。 */
+@Composable
+fun WheelTimeField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    allowClear: Boolean = true,
+) {
+    val p = LocalPalette.current
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(p.field)
+            .border(0.9.dp, p.stroke, shape)
+            .clickable { open = true }
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+    ) {
+        Text(label, color = p.inkSub, fontSize = 11.5.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                value.ifBlank { "选择时间" },
+                color = if (value.isBlank()) p.inkSub else p.ink,
+                fontSize = 16.sp,
+                modifier = Modifier.weight(1f).padding(top = 2.dp),
+            )
+            Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = p.inkSub)
+        }
+    }
+    if (open) {
+        WheelTimeDialog(
+            initial = value,
+            onDismiss = { open = false },
+            onClear = if (allowClear) ({ onValueChange(""); open = false }) else null,
+            onConfirm = { onValueChange(it); open = false },
+        )
+    }
+}
+
+/** 时 / 分 两列滚轮。 */
+@Composable
+fun WheelTimeDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+    onClear: (() -> Unit)? = null,
+) {
+    val p = LocalPalette.current
+    val cal = remember { Calendar.getInstance() }
+    val parts = initial.trim().split(":")
+    val ih = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: cal.get(Calendar.HOUR_OF_DAY)
+    val im = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: cal.get(Calendar.MINUTE)
+    var hi by remember { mutableIntStateOf(ih) }
+    var mi by remember { mutableIntStateOf(im) }
+    val hours = remember { (0..23).map { "%02d".format(it) } }
+    val minutes = remember { (0..59).map { "%02d".format(it) } }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.72f)
+                .wrapContentHeight(),
+            shape = RoundedCornerShape(28.dp),
+            color = p.panel,
+            border = androidx.compose.foundation.BorderStroke(0.9.dp, p.stroke),
+            shadowElevation = 20.dp,
+        ) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp)) {
+                Text("选择时间", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Wheel(hours.map { "$it 时" }, hi, { hi = it }, Modifier.weight(1f))
+                    Wheel(minutes.map { "$it 分" }, mi, { mi = it }, Modifier.weight(1f))
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GlassPill("现在", false, {
+                        val c = Calendar.getInstance()
+                        hi = c.get(Calendar.HOUR_OF_DAY)
+                        mi = c.get(Calendar.MINUTE)
+                    })
+                    if (onClear != null) GlassPill("清空", false, onClear)
+                    Box(Modifier.weight(1f))
+                    GlassPill("取消", false, onDismiss)
+                    GlassPill("确定", true, { onConfirm("%02d:%02d".format(hi, mi)) })
+                }
+            }
+        }
+    }
+}
+
 private fun daysIn(year: Int, month: Int): Int {
     val c = Calendar.getInstance()
     c.set(Calendar.YEAR, year)

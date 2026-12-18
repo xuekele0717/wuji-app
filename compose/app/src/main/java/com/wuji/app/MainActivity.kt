@@ -74,8 +74,10 @@ class MainActivity : ComponentActivity() {
         ItemStore.init(applicationContext)
         ProjectStore.init(applicationContext)
         Prefs.init(applicationContext)
-        // 升级安装会把 activity-alias 状态重置，冷启动时兜底同步一次桌面图标
-        LauncherIcon.sync(applicationContext, Prefs.paletteKey)
+        // 升级安装会把 activity-alias 状态重置，冷启动时只确保目标图标处于启用状态，
+        // 绝不在前台禁用当前启动入口（部分 ROM 会因此结束任务，表现为闪退）；
+        // 多余的旧别名等退到后台（onStop）再清理，详见 LauncherIcon.sync 注释。
+        LauncherIcon.ensureEnabled(applicationContext, Prefs.paletteKey)
         // 静默查一次新版本，有新版本给「设置」点红点
         UpdateCenter.silentCheck(applicationContext)
         setContent {
@@ -87,11 +89,17 @@ class MainActivity : ComponentActivity() {
                     onPaletteChange = {
                         paletteKey = it
                         Prefs.savePalette(it)
-                        LauncherIcon.sync(applicationContext, it)
                     },
                 )
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 退到后台后再真正切换 activity-alias（启用目标图标、清理旧图标），
+        // 避免在前台调用 setComponentEnabledSetting 导致系统结束当前任务而闪退。
+        LauncherIcon.sync(applicationContext, Prefs.paletteKey)
     }
 }
 

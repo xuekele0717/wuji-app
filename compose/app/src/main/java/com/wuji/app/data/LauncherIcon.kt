@@ -28,25 +28,61 @@ object LauncherIcon {
 
     fun aliasOf(key: String): String = MAP[key] ?: MAP.getValue("warm")
 
+    private val DEFAULT_ENABLED = setOf(".MainWarm")
+
+    /** 组件当前是否有效启用：未显式设置过(DEFAULT)时按 manifest 默认值算 */
+    private fun effectiveEnabled(pm: PackageManager, comp: ComponentName, suffix: String): Boolean {
+        return when (pm.getComponentEnabledSetting(comp)) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
+            else -> suffix in DEFAULT_ENABLED
+        }
+    }
+
+    /** 只启用目标别名，不禁用任何其它别名（冷启动/应用前台时用，绝不会动到当前运行任务） */
+    fun ensureEnabled(ctx: Context, key: String): Boolean {
+        val pm = ctx.packageManager
+        val suffix = aliasOf(key)
+        val comp = ComponentName(ctx.packageName, ctx.packageName + suffix)
+        return runCatching {
+            if (!effectiveEnabled(pm, comp, suffix)) {
+                pm.setComponentEnabledSetting(comp, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+                true
+            } else false
+        }.getOrDefault(false)
+    }
+
     /**
      * 把桌面图标同步到 key 对应的一套。
+     *
+     * 注意顺序：先启用目标别名，再禁用其余别名，避免出现「所有别名瞬时都被禁用」的空窗
+     * （部分 ROM 会因此结束当前任务）。DEFAULT 状态按 manifest 默认值解释，未真的变化时
+     * 不调用 setComponentEnabledSetting —— 避免每次冷启动/每次切主题都触发一次包状态变更。
+     * 调用时机：应用程序退到后台（onStop）后，避免系统在应用处于前台时结束当前任务。
+     *
      * @return true 表示这次真的改动了组件状态（即图标换过）
      */
     fun sync(ctx: Context, key: String): Boolean {
         val pm = ctx.packageManager
-        val want = ctx.packageName + aliasOf(key)
+        val wantSuffix = aliasOf(key)
         var changed = false
-        MAP.values.forEach { suffix ->
-            val full = ctx.packageName + suffix
-            val comp = ComponentName(ctx.packageName, full)
-            val state = if (full == want) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+
+        // 1) 先启用目标别名
+        runCatching {
+            val comp = ComponentName(ctx.packageName, ctx.packageName + wantSuffix)
+            if (!effectiveEnabled(pm, comp, wantSuffix)) {
+                pm.setComponentEnabledSetting(comp, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+                changed = true
             }
-            if (pm.getComponentEnabledSetting(comp) != state) {
-                runCatching {
-                    pm.setComponentEnabledSetting(comp, state, PackageManager.DONT_KILL_APP)
+        }
+
+        // 2) 再禁用其它别名
+        MAP.values.forEach { suffix ->
+            if (suffix == wantSuffix) return@forEach
+            runCatching {
+                val comp = ComponentName(ctx.packageName, ctx.packageName + suffix)
+                if (effectiveEnabled(pm, comp, suffix)) {
+                    pm.setComponentEnabledSetting(comp, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
                     changed = true
                 }
             }
