@@ -30,8 +30,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -47,13 +46,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.wuji.app.data.ItemStore
+import com.wuji.app.data.ProjectStore
 import com.wuji.app.data.LauncherIcon
 import com.wuji.app.data.UpdateCenter
 import com.wuji.app.ui.screens.CommandPalette
 import com.wuji.app.ui.screens.DetailScreen
 import com.wuji.app.ui.screens.EditScreen
+import com.wuji.app.ui.screens.EntryEditScreen
 import com.wuji.app.ui.screens.ItemsScreen
 import com.wuji.app.ui.screens.OverviewScreen
+import com.wuji.app.ui.screens.ProjectDetailScreen
+import com.wuji.app.ui.screens.ProjectEditScreen
+import com.wuji.app.ui.screens.ProjectScreen
 import com.wuji.app.ui.screens.SettingsScreen
 import com.wuji.app.ui.screens.StatsScreen
 import com.wuji.app.ui.theme.LiquidDock
@@ -68,6 +72,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         ItemStore.init(applicationContext)
+        ProjectStore.init(applicationContext)
         Prefs.init(applicationContext)
         // 升级安装会把 activity-alias 状态重置，冷启动时兜底同步一次桌面图标
         LauncherIcon.sync(applicationContext, Prefs.paletteKey)
@@ -92,13 +97,24 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun WujiApp(paletteKey: String, onPaletteChange: (String) -> Unit) {
-    var tab by remember { mutableIntStateOf(1) }
+    // 底部标签：0 物品 / 1 项目 / 2 设置；物品页内可切到「总览」「统计」子页
+    var tab by remember { mutableIntStateOf(0) }
+    var itemsSub by remember { mutableStateOf<String?>(null) }
     var detailId by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var editId by remember { mutableStateOf<String?>(null) }
+    var projectOpenId by remember { mutableStateOf<String?>(null) }
+    var projEditing by remember { mutableStateOf(false) }
+    var projEditId by remember { mutableStateOf<String?>(null) }
+    var entryEditing by remember { mutableStateOf(false) }
+    var entryEditId by remember { mutableStateOf<String?>(null) }
+    var entryProjectId by remember { mutableStateOf<String?>(null) }
     var showPalette by remember { mutableStateOf(false) }
 
     val level = when {
+        entryEditing -> "entryEdit"
+        projEditing -> "projEdit"
+        projectOpenId != null -> "projectDetail"
         editing -> "edit"
         detailId != null -> "detail"
         else -> "tabs"
@@ -121,6 +137,48 @@ private fun WujiApp(paletteKey: String, onPaletteChange: (String) -> Unit) {
                 label = "inplace",
             ) { lv ->
                 when (lv) {
+                    "entryEdit" -> {
+                        val close = { entryEditing = false; entryEditId = null }
+                        BackHandler { close() }
+                        EntryEditScreen(
+                            entry = ProjectStore.findEntry(entryEditId),
+                            projectId = entryProjectId ?: "",
+                            onClose = close,
+                        )
+                    }
+
+                    "projEdit" -> {
+                        val close = { projEditing = false; projEditId = null }
+                        BackHandler { close() }
+                        ProjectEditScreen(
+                            projectId = projEditId,
+                            onClose = {
+                                close()
+                                // 删除或保存后若详情里的项目已不存在，退回项目列表
+                                if (ProjectStore.findProject(projectOpenId) == null) projectOpenId = null
+                            },
+                        )
+                    }
+
+                    "projectDetail" -> {
+                        BackHandler { projectOpenId = null }
+                        ProjectDetailScreen(
+                            projectId = projectOpenId ?: "",
+                            onBack = { projectOpenId = null },
+                            onEditProject = { projEditId = projectOpenId; projEditing = true },
+                            onAddEntry = {
+                                entryEditId = null
+                                entryProjectId = projectOpenId
+                                entryEditing = true
+                            },
+                            onEditEntry = { id ->
+                                entryEditId = id
+                                entryProjectId = projectOpenId
+                                entryEditing = true
+                            },
+                        )
+                    }
+
                     "edit" -> {
                         BackHandler { editing = false; editId = null }
                         EditScreen(
@@ -140,6 +198,7 @@ private fun WujiApp(paletteKey: String, onPaletteChange: (String) -> Unit) {
                     }
 
                     else -> {
+                        BackHandler(enabled = itemsSub != null) { itemsSub = null }
                         Column(Modifier.fillMaxSize()) {
                             AnimatedContent(
                                 targetState = tab,
@@ -161,17 +220,27 @@ private fun WujiApp(paletteKey: String, onPaletteChange: (String) -> Unit) {
                                 label = "tab",
                             ) { t ->
                                 when (t) {
-                                    0 -> OverviewScreen(
-                                        onOpenItem = { detailId = it },
-                                        onGoItems = { tab = 1 },
-                                        onSearch = { showPalette = true },
+                                    0 -> when (itemsSub) {
+                                        "overview" -> OverviewScreen(
+                                            onOpenItem = { detailId = it },
+                                            onGoItems = { itemsSub = null },
+                                            onSearch = { showPalette = true },
+                                        )
+                                        "stats" -> StatsScreen()
+                                        else -> ItemsScreen(
+                                            onOpenItem = { detailId = it },
+                                            onAdd = { editId = null; editing = true },
+                                            onSearch = { showPalette = true },
+                                            onOpenOverview = { itemsSub = "overview" },
+                                            onOpenStats = { itemsSub = "stats" },
+                                        )
+                                    }
+                                    1 -> ProjectScreen(
+                                        onOpenProject = { projectOpenId = it },
+                                        onAddProject = { projEditId = null; projEditing = true },
+                                        onOpenItemsMenu = { tab = 0 },
+                                        onOpenSettings = { tab = 2 },
                                     )
-                                    1 -> ItemsScreen(
-                                        onOpenItem = { detailId = it },
-                                        onAdd = { editId = null; editing = true },
-                                        onSearch = { showPalette = true },
-                                    )
-                                    2 -> StatsScreen()
                                     else -> SettingsScreen(
                                         paletteKey = paletteKey,
                                         onPaletteChange = onPaletteChange,
@@ -181,7 +250,10 @@ private fun WujiApp(paletteKey: String, onPaletteChange: (String) -> Unit) {
                             }
                             DockBar(
                                 selected = tab,
-                                onSelect = { tab = it },
+                                onSelect = { newTab ->
+                                    tab = newTab
+                                    itemsSub = null
+                                },
                                 badge = UpdateCenter.available != null,
                             )
                         }
@@ -193,12 +265,15 @@ private fun WujiApp(paletteKey: String, onPaletteChange: (String) -> Unit) {
                 CommandPalette(
                     onClose = { showPalette = false },
                     onOpenItem = { detailId = it },
+                    onOpenProject = { projectOpenId = it },
                     onGoto = { key ->
-                        tab = when (key) {
-                            "overview" -> 0
-                            "items" -> 1
-                            "stats" -> 2
-                            else -> 3
+                        itemsSub = null
+                        when (key) {
+                            "overview" -> { tab = 0; itemsSub = "overview" }
+                            "items" -> tab = 0
+                            "stats" -> { tab = 0; itemsSub = "stats" }
+                            "projects" -> tab = 1
+                            else -> tab = 2
                         }
                     },
                 )
@@ -210,9 +285,8 @@ private fun WujiApp(paletteKey: String, onPaletteChange: (String) -> Unit) {
 @Composable
 private fun DockBar(selected: Int, onSelect: (Int) -> Unit, badge: Boolean = false) {
     val tabs = listOf(
-        "概览" to Icons.Outlined.Dashboard,
         "物品" to Icons.Outlined.Inventory2,
-        "统计" to Icons.Outlined.BarChart,
+        "项目" to Icons.Outlined.AccountBalanceWallet,
         "设置" to Icons.Outlined.Settings,
     )
     Box(
@@ -221,7 +295,7 @@ private fun DockBar(selected: Int, onSelect: (Int) -> Unit, badge: Boolean = fal
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        LiquidDock(items = tabs, selected = selected, onSelect = onSelect, badgeIndex = if (badge) 3 else -1)
+        LiquidDock(items = tabs, selected = selected, onSelect = onSelect, badgeIndex = if (badge) 2 else -1)
     }
 }
 

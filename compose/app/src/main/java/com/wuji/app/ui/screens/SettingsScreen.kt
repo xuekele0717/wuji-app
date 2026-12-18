@@ -44,7 +44,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wuji.app.data.ImportPlan
 import com.wuji.app.data.ItemStore
+import com.wuji.app.data.ProjectStore
 import com.wuji.app.data.Updater
 import com.wuji.app.ui.components.PageHeader
 import com.wuji.app.ui.theme.AllPalettes
@@ -68,6 +70,42 @@ fun SettingsScreen(
     var checking by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<List<com.wuji.app.data.Item>?>(null) }
     var confirmReplace by remember { mutableStateOf(false) }
+    var ledgerPlan by remember { mutableStateOf<ImportPlan?>(null) }
+
+    // 项目账本导出：SAF 选保存位置，写 UTF-8 JSON
+    val ledgerExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                ctx.contentResolver.openOutputStream(uri)?.use {
+                    it.write(ProjectStore.exportJson().toByteArray(Charsets.UTF_8))
+                } ?: error("无法写入所选位置")
+            }.onSuccess {
+                tip = "已导出 ${ProjectStore.projects.size} 个项目、${ProjectStore.entries.size} 笔流水"
+            }.onFailure {
+                tip = "导出失败：${it.message ?: "未知原因"}"
+            }
+        }
+    }
+
+    // 项目账本导入：解析后展示摘要，确认后合并（按订单号去重）
+    val ledgerImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = ctx.contentResolver.openInputStream(uri)?.use {
+                    it.readBytes().toString(Charsets.UTF_8)
+                } ?: error("无法读取所选文件")
+                ProjectStore.parseJson(text)
+            }.onSuccess {
+                ledgerPlan = it
+            }.onFailure {
+                tip = "账本导入失败：${it.message ?: "文件格式不正确"}"
+            }
+        }
+    }
 
     // 导出：SAF 选保存位置，写 UTF-8 JSON
     val exportLauncher = rememberLauncherForActivityResult(
@@ -202,6 +240,45 @@ fun SettingsScreen(
                         subtitle = "${ItemStore.items.size} 项 · 共 ${ItemStore.units()} 件",
                         icon = Icons.Outlined.DeleteOutline,
                         onClick = { confirmClear = true },
+                    )
+                }
+            }
+
+            item { SectionLabel("项目账本") }
+            item {
+                GlassCard(modifier = Modifier.padding(horizontal = 12.dp), contentPadding = 0) {
+                    GlassRow(
+                        "导出项目账本",
+                        subtitle = "${ProjectStore.projects.size} 个项目 · ${ProjectStore.entries.size} 笔流水（JSON，含项目名）",
+                        icon = Icons.Outlined.FileDownload,
+                        showDivider = true,
+                        onClick = {
+                            val d = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.getDefault())
+                                .format(java.util.Date())
+                            ledgerExportLauncher.launch("项目账本-$d.json")
+                        },
+                    )
+                    GlassRow(
+                        "导入项目账本",
+                        subtitle = "从 JSON 合并导入，按订单号去重，可给其他 AI 生成的文件用",
+                        icon = Icons.Outlined.FileUpload,
+                        showDivider = true,
+                        onClick = {
+                            ledgerImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                    )
+                    GlassRow(
+                        "清空项目账本",
+                        subtitle = "${ProjectStore.projects.size} 个项目 · ${ProjectStore.entries.size} 笔流水",
+                        icon = Icons.Outlined.DeleteOutline,
+                        onClick = {
+                            if (ProjectStore.projects.isNotEmpty() || ProjectStore.entries.isNotEmpty()) {
+                                ProjectStore.clear()
+                                tip = "已清空项目账本"
+                            } else {
+                                tip = "项目账本已经是空的"
+                            }
+                        },
                     )
                 }
             }
@@ -369,6 +446,38 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmReplace = false }) {
+                    Text("取消", color = p.onCardSub)
+                }
+            },
+        )
+    }
+
+    // 项目账本导入确认
+    val plan = ledgerPlan
+    if (plan != null) {
+        AlertDialog(
+            onDismissRequest = { ledgerPlan = null },
+            containerColor = p.panel,
+            titleContentColor = p.onCard,
+            textContentColor = p.onCardSub,
+            title = { Text("导入项目账本") },
+            text = {
+                Text(
+                    "解析到 ${plan.projects.size} 个项目、${plan.entries.size} 笔流水" +
+                        (if (plan.skipped > 0) "，跳过重复 ${plan.skipped} 笔" else "") +
+                        "。\n导入后与现有数据合并（同名项目合并、订单号重复的流水跳过）。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val p0 = plan
+                    ledgerPlan = null
+                    ProjectStore.applyImport(p0)
+                    tip = "已导入项目账本"
+                }) { Text("导入", color = p.accentInk) }
+            },
+            dismissButton = {
+                TextButton(onClick = { ledgerPlan = null }) {
                     Text("取消", color = p.onCardSub)
                 }
             },

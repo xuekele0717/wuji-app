@@ -23,3 +23,5 @@ apk/*-unsigned.apk
 apk/*-aligned.apk
 apk/AndroidManifest.gen.xml
 .tmp/
+
+.gradle-home/

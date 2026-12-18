@@ -135,18 +135,27 @@ fun EmptyState(
     }
 }
 
-/** 页面大标题栏 */
+/** 页面大标题栏：leading（左槽，菜单/返回）+ 标题 + 右侧操作 */
 @Composable
 fun PageHeader(
     title: String,
     modifier: Modifier = Modifier,
+    leading: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     val p = LocalPalette.current
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = 24.dp, end = 18.dp, top = 10.dp, bottom = 6.dp),
+        modifier = modifier.fillMaxWidth().padding(start = if (leading != null) 14.dp else 24.dp, end = 18.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leading != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                content = leading,
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
+        }
         Text(
             title,
             color = p.ink,

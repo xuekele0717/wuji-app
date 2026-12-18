@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.DropdownMenu
@@ -60,12 +61,19 @@ import com.wuji.app.ui.theme.tiltGlowClickable
 private val SORTS = listOf("默认", "价值 高→低", "价值 低→高", "最近购入", "名称")
 
 @Composable
-fun ItemsScreen(onOpenItem: (String) -> Unit, onAdd: () -> Unit, onSearch: () -> Unit = {}) {
+fun ItemsScreen(
+    onOpenItem: (String) -> Unit,
+    onAdd: () -> Unit,
+    onSearch: () -> Unit = {},
+    onOpenOverview: () -> Unit = {},
+    onOpenStats: () -> Unit = {},
+) {
     val p = LocalPalette.current
     // 筛选与排序从 Prefs 读取并落盘，退出 App 后仍是上次的选择
     var filter by remember { mutableStateOf(Prefs.filter) }
     var sort by remember { mutableIntStateOf(Prefs.sort) }
     var sortOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
 
     val all = ItemStore.items
     val filtered = if (filter == "全部") all else all.filter { it.category == filter }
@@ -78,7 +86,28 @@ fun ItemsScreen(onOpenItem: (String) -> Unit, onAdd: () -> Unit, onSearch: () ->
     }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader("物记") {
+        PageHeader(
+            "物记",
+            leading = {
+                Box {
+                    CircleIconButton(Icons.Outlined.MoreVert, { menuOpen = true })
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        containerColor = p.panel,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("总览", color = p.onCard, fontSize = 14.sp) },
+                            onClick = { menuOpen = false; onOpenOverview() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("统计", color = p.onCard, fontSize = 14.sp) },
+                            onClick = { menuOpen = false; onOpenStats() },
+                        )
+                    }
+                }
+            },
+        ) {
             CircleIconButton(Icons.Outlined.Search, onSearch)
             CircleIconButton(Icons.Filled.Add, onAdd, filled = true)
         }

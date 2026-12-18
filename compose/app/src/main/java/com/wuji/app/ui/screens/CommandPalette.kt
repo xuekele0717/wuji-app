@@ -54,6 +54,7 @@ fun CommandPalette(
     onClose: () -> Unit,
     onOpenItem: (String) -> Unit,
     onGoto: (String) -> Unit,
+    onOpenProject: (String) -> Unit = {},
 ) {
     val p = LocalPalette.current
     var q by remember { mutableStateOf("") }
@@ -66,6 +67,7 @@ fun CommandPalette(
         Triple("概览", "查看总价值与分类占比", "overview"),
         Triple("物品", "全部物品列表", "items"),
         Triple("统计", "分类、月度与凭证统计", "stats"),
+        Triple("项目", "项目账本、收支与盈亏", "projects"),
         Triple("设置", "主题配色与数据", "settings"),
     )
 
@@ -75,8 +77,15 @@ fun CommandPalette(
     val itemRows = items.filter { q.isBlank() || it.name.contains(q, true) || it.category.contains(q, true) }
         .take(20)
         .map { Row2(it.name, "${it.category} · ${money(it.line)}") { onOpenItem(it.id) } }
+    val projectRows = com.wuji.app.data.ProjectStore.projects
+        .filter { q.isNotBlank() && it.name.contains(q, true) }
+        .take(10)
+        .map {
+            val s = com.wuji.app.data.ProjectStore.statsOf(it)
+            Row2(it.name, "项目 · 净利 ${money(s.profit)}") { onOpenProject(it.id) }
+        }
 
-    val all = pageRows + itemRows
+    val all = pageRows + projectRows + itemRows
     val first = all.firstOrNull()
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -105,7 +114,7 @@ fun CommandPalette(
                             .weight(1f)
                             .padding(start = 6.dp)
                             .focusRequester(focus),
-                        placeholder = { Text("搜索物品或跳转页面…", color = p.onCardSub, fontSize = 14.sp) },
+                        placeholder = { Text("搜索物品、项目或跳转页面…", color = p.onCardSub, fontSize = 14.sp) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { first?.action?.invoke(); onClose() }),
